@@ -1,0 +1,19 @@
+{
+  "name": "BuildAPC_V0.1",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "BuildAPC": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "$path": "src/server"
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "$path": "src/client"
+      }
+    }
+  }
+}
