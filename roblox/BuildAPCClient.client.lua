@@ -135,6 +135,11 @@ updateRemote.OnClientEvent:Connect(function(kind,payload)
  if kind=="Snapshot" then snapshot=payload; render()
  elseif kind=="Notice" then notice.Text=payload.message end
 end)
+-- Pull the initial state in case the server finished loading before this LocalScript connected.
+task.spawn(function()
+ local ok, result = pcall(function() return actionRemote:InvokeServer({action="GetSnapshot"}) end)
+ if ok and result and result.snapshot then snapshot=result.snapshot; render() end
+end)
 task.delay(1,function()
  if not snapshot then notice.Text="Подключаемся к серверу…" end
 end)
