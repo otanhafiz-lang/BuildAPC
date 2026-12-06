@@ -123,6 +123,7 @@ local function perform(player, request)
  end
  lastAction[player.UserId] = now
  local action = request.action
+ if action == "GetSnapshot" then return {ok=true, snapshot=getSnapshot(data)} end
  local id = typeof(request.id) == "string" and request.id or ""
  local item = Catalog[id]
 
