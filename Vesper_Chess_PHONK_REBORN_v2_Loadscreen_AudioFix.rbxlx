@@ -302,6 +302,7 @@ local profileRemote=Instance.new("RemoteFunction")
 profileRemote.Name="VesperProfile"; profileRemote.Parent=game:GetService("ReplicatedStorage")
 profileRemote.OnServerInvoke=function(p,action,a,z)
  local q=loadProfile(p); if not q then return nil end
+ local actionResult=nil
  refreshDay(q)
  if action=="load" then
   local result=table.clone(q); q.loginBonus=nil; saveProfile(p); return result
@@ -325,15 +326,24 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
  elseif action=="cinema" and type(a)=="number" and a%1==0 and a&gt;=0 and a&lt;=2 then q.cinema=a
  elseif action=="equip" and catalogue[a] and owns(q,a) then
   local item=catalogue[a]; q[item.key]=item.value
- elseif action=="buy" and catalogue[a] and not owns(q,a) then
-  local cost=100+math.floor((a-1)/3)*25
-  if q.coins&gt;=cost then q.coins-=cost; table.insert(q.owned,a) end
- elseif action=="spin" and q.coins&gt;=60 then
-  q.coins-=60; local roll=math.random(1,100); local sum=0; local id=2
-  for _,entry in ipairs(prizes) do sum+=entry[2]; if roll&lt;=sum then id=entry[1]; break end end
-  q.lastRoll=id
-  if owns(q,id) then q.coins+=20; q.lastDuplicate=true
-  else table.insert(q.owned,id); q.lastDuplicate=false end
+ elseif action=="buy" and catalogue[a] then
+  if owns(q,a) then actionResult="ALREADY_OWNED"
+  else
+   local cost=100+math.floor((a-1)/3)*25
+   if q.coins&gt;=cost then q.coins-=cost; table.insert(q.owned,a); actionResult="BOUGHT"
+   else actionResult="NOT_ENOUGH_COINS" end
+  end
+ elseif action=="spin" then
+  if q.coins&lt;60 then actionResult="NOT_ENOUGH_COINS"
+  else
+   -- Guaranteed reward in fixed order; no random odds-based reward.
+   local id=nil
+   for n=1,#catalogue do if not owns(q,n) then id=n; break end end
+   if id then
+    q.coins-=60; table.insert(q.owned,id); q.lastRoll=id; q.lastDuplicate=false
+    actionResult="UNLOCKED"
+   else actionResult="ALL_UNLOCKED" end
+  end
  elseif action=="finishBot" and type(a)=="table" and #a&gt;=8 and #a&lt;=300 and q.daily.bots&lt;3 then
   local b=engine.start(); local r=engine.rights(); local ep=nil; local side=1
   local valid=true; local captures,checks=0,0
@@ -354,7 +364,7 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    q.daily.bots+=1; recordGame(p,{captures=captures,checks=checks,win=side==-1 and engine.check(b,side)})
   end
  end
- saveProfile(p); return q
+ saveProfile(p); return q,actionResult
 end
 local Marketplace=game:GetService("MarketplaceService")
 local function findCoinProduct(productId)
@@ -1026,10 +1036,11 @@ local function playPurchaseSound()
 end
 local profile={coins=100,shards=0,equipped={1,2},board=1,trail=1,burst=1,entrance=1,mastery={0,0,0,0,0,0},daily={games=0,captures=0,checks=0,wins=0,bots=0,claimed={}},elo=1200,favorites={},owned={1,4,7,10}}
 local function request(action,...)
- if not profileRemote then return false end
- local ok,v=pcall(function(...) return profileRemote:InvokeServer(action,...) end,...)
- if ok and type(v)=="table" then profile=v; return true end
- return false
+ if not profileRemote then return false,"PROFILE_SERVICE_UNAVAILABLE" end
+ local ok,v,result=pcall(function(...) return profileRemote:InvokeServer(action,...) end,...)
+ if ok and type(v)=="table" then profile=v; return true,result end
+ warn("VesperProfile request failed:",action,v)
+ return false,"REQUEST_FAILED"
 end
 game:GetService("MarketplaceService").PromptProductPurchaseFinished:Connect(function(userId, productId, purchased)
  if userId==player.UserId and purchased then
@@ -1776,8 +1787,19 @@ showShop=function()
  gradient(wallet,C(64,48,105),C(31,29,58),0)
  txt(wallet,"YOUR COINS",15,7,125,22,12,muted,24,Enum.Font.GothamBlack)
  txt(wallet,tostring(profile.coins),15,27,210,31,25,lime,24,Enum.Font.GothamBlack)
- button(p,"Spin  /  60 coins",475,112,190,48,function()
-  if request("spin") then render(); showShop() end
+ button(p,"GUARANTEED UNLOCK  /  60",475,112,190,48,function()
+  local ok,result=request("spin")
+  if ok then
+   render()
+   if result=="UNLOCKED" and profile.lastRoll then revealUnlocked(profile.lastRoll)
+   elseif result=="ALL_UNLOCKED" then
+    local notice=popup("COLLECTION COMPLETE","You already own every available cosmetic.")
+    button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+   else showShop() end
+  elseif result=="NOT_ENOUGH_COINS" then
+   local notice=popup("NOT ENOUGH COINS","You need 60 coins for a guaranteed cosmetic unlock.")
+   button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+  else showShop() end
  end,C(67,100,43),23)
  button(p,"SUPPORT",680,112,170,48,showSupport,C(54,43,82),23)
  txt(p,"FEATURED COSMETICS",30,184,520,28,16,cyan,23,Enum.Font.GothamBlack)
@@ -1787,9 +1809,19 @@ showShop=function()
   local status=owned(n) and (equipped(n) and "✓  EQUIPPED" or "OWNED  ·  OPEN COLLECTION") or ("UNLOCK  ·  "..cost.." COINS")
   card(p,itemNames[n],status,x,y,255,100,itemColor(n),function()
    if owned(n) then showInventory()
-   elseif request("buy",n) then
-    render()
-    if owned(n) then playPurchaseSound(); revealUnlocked(n) else showShop() end
+   else
+    local ok,result=request("buy",n)
+    if ok then
+     render()
+     if result=="BOUGHT" and owned(n) then playPurchaseSound(); revealUnlocked(n)
+     elseif result=="NOT_ENOUGH_COINS" then
+      local notice=popup("NOT ENOUGH COINS","Play matches and complete daily goals to earn more coins.")
+      button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+     else showShop() end
+    else
+     local notice=popup("SHOP TEMPORARILY UNAVAILABLE","The game could not reach the profile service. Check the server output.")
+     button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+    end
    end
   end)
  end
