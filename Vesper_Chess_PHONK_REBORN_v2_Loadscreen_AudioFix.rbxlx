@@ -1021,24 +1021,24 @@ game:GetService("MarketplaceService").PromptProductPurchaseFinished:Connect(func
 end)
 local tracks={
 {name="Vesper Original",bpm=140,a=C(192,249,72),b=C(155,99,255),id=100858281238339},
-{name="Neon Gambit",bpm=142,a=C(99,230,255),b=C(185,90,255),id=0},
-{name="Obsidian Drive",bpm=136,a=C(164,122,255),b=C(243,65,134),id=0},
-{name="Silver Rook",bpm=148,a=C(184,233,255),b=C(91,143,255),id=0},
-{name="Crimson Tempo",bpm=154,a=C(255,71,117),b=C(255,154,85),id=0},
-{name="Midnight File",bpm=132,a=C(94,107,255),b=C(159,93,255),id=0},
-{name="Glass Knight",bpm=144,a=C(113,255,240),b=C(71,168,255),id=0},
-{name="Velvet Check",bpm=138,a=C(255,105,190),b=C(166,117,255),id=0},
-{name="Static Castle",bpm=152,a=C(109,255,137),b=C(36,218,207),id=0},
-{name="Solar Pin",bpm=146,a=C(255,213,93),b=C(255,120,88),id=0},
-{name="Polar Bishop",bpm=134,a=C(139,185,255),b=C(183,248,255),id=0},
-{name="Queen Circuit",bpm=156,a=C(248,94,255),b=C(119,92,255),id=0},
-{name="Rift Opening",bpm=150,a=C(255,86,86),b=C(217,129,255),id=0},
-{name="Lunar Fork",bpm=140,a=C(164,255,237),b=C(123,130,255),id=0},
-{name="Amber Endgame",bpm=130,a=C(255,184,76),b=C(255,107,155),id=0},
-{name="Hyper Tempo",bpm=162,a=C(215,255,77),b=C(56,226,255),id=0},
-{name="Ghost Pawn",bpm=136,a=C(186,155,255),b=C(93,116,233),id=0},
-{name="Prism Mate",bpm=148,a=C(255,119,212),b=C(102,245,255),id=0},
-{name="Final Rank",bpm=158,a=C(197,255,88),b=C(255,77,143),id=0}
+{name="Neon Gambit",bpm=142,a=C(99,230,255),b=C(185,90,255),id=108607548201778},
+{name="Obsidian Drive",bpm=136,a=C(164,122,255),b=C(243,65,134),id=112746729340786},
+{name="Silver Rook",bpm=148,a=C(184,233,255),b=C(91,143,255),id=115696299217258},
+{name="Crimson Tempo",bpm=154,a=C(255,71,117),b=C(255,154,85),id=103878150620237},
+{name="Midnight File",bpm=132,a=C(94,107,255),b=C(159,93,255),id=19001195698},
+{name="Glass Knight",bpm=144,a=C(113,255,240),b=C(71,168,255),id=103409297553965},
+{name="Velvet Check",bpm=138,a=C(255,105,190),b=C(166,117,255),id=137032467545645},
+{name="Static Castle",bpm=152,a=C(109,255,137),b=C(36,218,207),id=85475479935047},
+{name="Solar Pin",bpm=146,a=C(255,213,93),b=C(255,120,88),id=134434412138800},
+{name="Polar Bishop",bpm=134,a=C(139,185,255),b=C(183,248,255),id=121413151944951},
+{name="Queen Circuit",bpm=156,a=C(248,94,255),b=C(119,92,255),id=120962163447269},
+{name="Rift Opening",bpm=150,a=C(255,86,86),b=C(217,129,255),id=102891154980816},
+{name="Lunar Fork",bpm=140,a=C(164,255,237),b=C(123,130,255),id=127197456574619},
+{name="Amber Endgame",bpm=130,a=C(255,184,76),b=C(255,107,155),id=89709192954796},
+{name="Hyper Tempo",bpm=162,a=C(215,255,77),b=C(56,226,255),id=98322675121824},
+{name="Ghost Pawn",bpm=136,a=C(186,155,255),b=C(93,116,233),id=108543067226034},
+{name="Prism Mate",bpm=148,a=C(255,119,212),b=C(102,245,255),id=91204348634905},
+{name="Final Rank",bpm=158,a=C(197,255,88),b=C(255,77,143),id=118881497856418}
 }
 
 local activeTrack=1
