@@ -265,6 +265,18 @@ local function normalizeProfile(q)
  if type(q.lastLoginDay)~="string" then q.lastLoginDay="" end
  q.loginClaimed=q.loginClaimed==true
  q.lastLoginReward=safeInteger(q.lastLoginReward,0,0,120)
+ q.stats=type(q.stats)=="table" and q.stats or {}
+ for _,field in ipairs({"played","wins","losses","draws","currentStreak","bestStreak"}) do
+  q.stats[field]=safeInteger(q.stats[field],0,0,10000000)
+ end
+ q.stats.history=type(q.stats.history)=="table" and q.stats.history or {}
+ while #q.stats.history&gt;20 do table.remove(q.stats.history) end
+ q.achievements=type(q.achievements)=="table" and q.achievements or {}
+ local unlocked={}
+ for id=1,8 do unlocked[tostring(id)]=q.achievements[tostring(id)]==true end
+ q.achievements=unlocked
+ q.activeTitle=safeInteger(q.activeTitle,0,0,8)
+ if q.activeTitle&gt;0 and not q.achievements[tostring(q.activeTitle)] then q.activeTitle=0 end
  return q
 end
 local function loadProfile(p)
@@ -339,6 +351,16 @@ local function refreshDay(q)
   q.lastLoginDay=currentDay; q.loginClaimed=false; q.lastLoginReward=0
  end
 end
+local achievements={
+ {id=1,name="First Steps",desc="Play your first match",field="played",target=1,reward=25,title="Rookie"},
+ {id=2,name="Regular Player",desc="Complete 10 matches",field="played",target=10,reward=50,title="Regular"},
+ {id=3,name="Chess Veteran",desc="Complete 50 matches",field="played",target=50,reward=150,title="Veteran"},
+ {id=4,name="First Victory",desc="Win your first match",field="wins",target=1,reward=40,title="Winner"},
+ {id=5,name="Rising Star",desc="Win 10 matches",field="wins",target=10,reward=100,title="Rising Star"},
+ {id=6,name="Champion",desc="Win 25 matches",field="wins",target=25,reward=250,title="Champion"},
+ {id=7,name="On Fire",desc="Reach a 3-win streak",field="bestStreak",target=3,reward=75,title="On Fire"},
+ {id=8,name="Unstoppable",desc="Reach a 5-win streak",field="bestStreak",target=5,reward=150,title="Unstoppable"},
+}
 local function recordGame(p,stats)
  local q=loadProfile(p); refreshDay(q)
  q.daily.games+=1; q.daily.captures+=stats.captures or 0; q.daily.checks+=stats.checks or 0
@@ -359,6 +381,14 @@ local function recordGame(p,stats)
   elo=safeInteger(q.elo,1200,100,10000),captures=safeInteger(stats.captures,0,0,500),
   checks=safeInteger(stats.checks,0,0,500),date=os.date("!%Y-%m-%d %H:%M")})
  while #st.history&gt;20 do table.remove(st.history) end
+ q.achievements=type(q.achievements)=="table" and q.achievements or {}
+ for _,achievement in ipairs(achievements) do
+  local key=tostring(achievement.id)
+  if not q.achievements[key] and (st[achievement.field] or 0)&gt;=achievement.target then
+   q.achievements[key]=true
+   q.coins+=achievement.reward
+  end
+ end
  q.coins+=stats.ranked and (stats.win and 35 or 20) or 5
  for _,g in ipairs(goals) do
   if q.daily[g.key]&gt;=g.target and not q.daily.claimed[g.key] then
@@ -401,6 +431,8 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    rankCache={at=os.clock(),rows=rows}
   end
   return rows
+ elseif action=="title" and type(a)=="number" and a%1==0 and a&gt;=0 and a&lt;=8 then
+  if a==0 or q.achievements[tostring(a)]==true then q.activeTitle=a end
  elseif action=="favorite" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=30 then
   local key=tostring(a); q.favorites[key]=not q.favorites[key] or nil
   if q.favorites[key] and not q.favRewards[key] then q.favRewards[key]=true; q.coins+=15 end
@@ -1807,6 +1839,44 @@ showShop=function()
  txt(p,"SPIN ODDS  /  Board: 22%, 18%  /  Trail: 16%, 14%  /  Burst: 12%, 9%  /  Entrance: 6%, 3%",30,448,830,72,16,muted,23)
  txt(p,"Each spin costs 60 earned coins. Duplicate rewards return 20 coins.",30,525,820,45,16,muted,23)
 end
+showAchievements=function()
+ local p=popup("ACHIEVEMENTS","Earn coins, unlock titles and build your Vesper legacy.")
+ local defs={
+  {1,"First Steps","Play your first match",1,"Rookie",25,"played"},
+  {2,"Regular Player","Complete 10 matches",10,"Regular",50,"played"},
+  {3,"Chess Veteran","Complete 50 matches",50,"Veteran",150,"played"},
+  {4,"First Victory","Win your first match",1,"Winner",40,"wins"},
+  {5,"Rising Star","Win 10 matches",10,"Rising Star",100,"wins"},
+  {6,"Champion","Win 25 matches",25,"Champion",250,"wins"},
+  {7,"On Fire","Reach a 3-win streak",3,"On Fire",75,"bestStreak"},
+  {8,"Unstoppable","Reach a 5-win streak",5,"Unstoppable",150,"bestStreak"},
+ }
+ local st=type(profile.stats)=="table" and profile.stats or {}
+ local unlocked=type(profile.achievements)=="table" and profile.achievements or {}
+ local current=profile.activeTitle or 0
+ local titleNames={[0]="No title"}
+ for _,a in ipairs(defs) do titleNames[a[1]]=a[5] end
+ txt(p,"EQUIPPED TITLE  ·  "..(titleNames[current] or "No title"),30,105,820,30,18,lime,23,Enum.Font.GothamBold)
+ button(p,current==0 and "DEFAULT" or "REMOVE TITLE",650,101,190,38,function()
+  if request("title",0) then showAchievements() end
+ end,panel,23)
+ for i,a in ipairs(defs) do
+  local col=(i-1)%2; local row=math.floor((i-1)/2)
+  local done=unlocked[tostring(a[1])]==true
+  local progress=math.min(tonumber(st[a[7]]) or 0,a[4])
+  local detail=done and ("UNLOCKED  ·  +"..a[6].." coins  ·  "..a[5]) or
+   (progress.." / "..a[4].."  ·  +"..a[6].." coins  ·  "..a[5])
+  local x=30+col*420; local y=150+row*101
+  card(p,(done and "✓  " or "◇  ")..a[2],a[3].."\n"..detail,x,y,400,88,
+   done and C(48,91,65) or C(49,43,82),function()
+    if done then
+     if request("title",a[1]) then showAchievements() end
+    end
+   end)
+ end
+ txt(p,"Tap an unlocked achievement to equip its title. Rewards are granted once by the server.",30,565,820,35,13,muted,23)
+end
+
 showStats=function()
  local st=type(profile.stats)=="table" and profile.stats or {}
  local p=popup("PLAYER RECORD","Career overview · latest 20 completed games")
@@ -1883,7 +1953,7 @@ end
 local rail=box(stage,UDim2.fromOffset(166,710),UDim2.fromOffset(8,5),ink,3); rail.BackgroundTransparency=1
 txt(rail,"VESPER",8,6,155,43,30,lime,4,Enum.Font.GothamBlack)
 txt(rail,"CHESS",8,42,155,34,25,white,4,Enum.Font.GothamBlack)
-local nav={{"Music",musicMenu},{"Daily rewards",showDaily},{"Player record",showStats},{"Inventory",showInventory},{"Shop",showShop},{"Ranks",showRanks},{"Tutorial",showGuide},{"Settings",settingsMenu}}
+local nav={{"Music",musicMenu},{"Daily rewards",showDaily},{"Achievements",showAchievements},{"Player record",showStats},{"Inventory",showInventory},{"Shop",showShop},{"Ranks",showRanks},{"Tutorial",showGuide},{"Settings",settingsMenu}}
 for n,item in ipairs(nav) do button(rail,item[1],4,92+(n-1)*53,154,43,item[2],n==1 and C(72,42,112) or panel,4) end
 -- Position evaluation is independent of the cinematic score.
 local evalTrack=box(stage,UDim2.fromOffset(10,576),UDim2.fromOffset(174,70),C(42,38,61),9)
