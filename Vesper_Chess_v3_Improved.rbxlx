@@ -229,10 +229,10 @@ local function normalizeProfile(q)
  q.burst=safeInteger(q.burst,1,1,3)
  q.entrance=safeInteger(q.entrance,1,1,3)
  q.cinema=safeInteger(q.cinema,2,0,2)
- q.track=safeInteger(q.track,1,1,19)
+ q.track=safeInteger(q.track,1,1,30)
  local owned,seen={},{}
  for _,id in ipairs(type(q.owned)=="table" and q.owned or {1,4,7,10}) do
-  if type(id)=="number" and id%1==0 and id>=1 and id<=12 and not seen[id] then
+  if type(id)=="number" and id%1==0 and id&gt;=1 and id&lt;=12 and not seen[id] then
    seen[id]=true; table.insert(owned,id)
   end
  end
@@ -243,7 +243,7 @@ local function normalizeProfile(q)
   if type(q[field])=="table" then
    for key,value in pairs(q[field]) do
     local id=tonumber(key)
-    if id and id%1==0 and id>=1 and id<=19 and value==true then clean[tostring(id)]=true end
+    if id and id%1==0 and id&gt;=1 and id&lt;=19 and value==true then clean[tostring(id)]=true end
    end
   end
   q[field]=clean
@@ -365,10 +365,10 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    rankCache={at=os.clock(),rows=rows}
   end
   return rows
- elseif action=="favorite" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=19 then
+ elseif action=="favorite" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=30 then
   local key=tostring(a); q.favorites[key]=not q.favorites[key] or nil
   if q.favorites[key] and not q.favRewards[key] then q.favRewards[key]=true; q.coins+=15 end
- elseif action=="track" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=19 then q.track=a
+ elseif action=="track" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=30 then q.track=a
  elseif action=="cinema" and type(a)=="number" and a%1==0 and a&gt;=0 and a&lt;=2 then q.cinema=a
  elseif action=="equip" and catalogue[a] and owns(q,a) then
   local item=catalogue[a]; q[item.key]=item.value
@@ -386,7 +386,7 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
   local valid=true; local captures,checks=0,0
   for _,step in ipairs(a) do
    if type(step)~="table" or type(step[1])~="number" or type(step[2])~="number"
-    or step[1]%1~=0 or step[2]%1~=0 or step[1]<1 or step[1]>64 or step[2]<1 or step[2]>64
+    or step[1]%1~=0 or step[2]%1~=0 or step[1]&lt;1 or step[1]&gt;64 or step[2]&lt;1 or step[2]&gt;64
     or (step[3]~=nil and (type(step[3])~="number" or step[3]%1~=0 or not ({[2]=true,[3]=true,[4]=true,[5]=true})[step[3]])) then
     valid=false; break
    end
@@ -1036,25 +1036,36 @@ game:GetService("MarketplaceService").PromptProductPurchaseFinished:Connect(func
  end
 end)
 local tracks={
-{name="Vesper Original",bpm=140,a=C(192,249,72),b=C(155,99,255),id=100858281238339},
-{name="Neon Gambit",bpm=142,a=C(99,230,255),b=C(185,90,255),id=0},
-{name="Obsidian Drive",bpm=136,a=C(164,122,255),b=C(243,65,134),id=0},
-{name="Silver Rook",bpm=148,a=C(184,233,255),b=C(91,143,255),id=0},
-{name="Crimson Tempo",bpm=154,a=C(255,71,117),b=C(255,154,85),id=0},
-{name="Midnight File",bpm=132,a=C(94,107,255),b=C(159,93,255),id=0},
-{name="Glass Knight",bpm=144,a=C(113,255,240),b=C(71,168,255),id=0},
-{name="Velvet Check",bpm=138,a=C(255,105,190),b=C(166,117,255),id=0},
-{name="Static Castle",bpm=152,a=C(109,255,137),b=C(36,218,207),id=0},
-{name="Solar Pin",bpm=146,a=C(255,213,93),b=C(255,120,88),id=0},
-{name="Polar Bishop",bpm=134,a=C(139,185,255),b=C(183,248,255),id=0},
-{name="Queen Circuit",bpm=156,a=C(248,94,255),b=C(119,92,255),id=0},
-{name="Rift Opening",bpm=150,a=C(255,86,86),b=C(217,129,255),id=0},
-{name="Lunar Fork",bpm=140,a=C(164,255,237),b=C(123,130,255),id=0},
-{name="Amber Endgame",bpm=130,a=C(255,184,76),b=C(255,107,155),id=0},
-{name="Hyper Tempo",bpm=162,a=C(215,255,77),b=C(56,226,255),id=0},
-{name="Ghost Pawn",bpm=136,a=C(186,155,255),b=C(93,116,233),id=0},
-{name="Prism Mate",bpm=148,a=C(255,119,212),b=C(102,245,255),id=0},
-{name="Final Rank",bpm=158,a=C(197,255,88),b=C(255,77,143),id=0}
+{name="Vesper Original",bpm=140,a=C(192,249,72),b=C(155,99,255),id=100858281238339,fx="pulse"},
+{name="Neon Gambit",bpm=142,a=C(99,230,255),b=C(185,90,255),id=0,fx="neon"},
+{name="Obsidian Drive",bpm=136,a=C(164,122,255),b=C(243,65,134),id=0,fx="rings"},
+{name="Silver Rook",bpm=148,a=C(184,233,255),b=C(91,143,255),id=0,fx="orbit"},
+{name="Crimson Tempo",bpm=154,a=C(255,71,117),b=C(255,154,85),id=0,fx="shards"},
+{name="Midnight File",bpm=132,a=C(94,107,255),b=C(159,93,255),id=0,fx="ghost"},
+{name="Glass Knight",bpm=144,a=C(113,255,240),b=C(71,168,255),id=0,fx="wave"},
+{name="Velvet Check",bpm=138,a=C(255,105,190),b=C(166,117,255),id=0,fx="petals"},
+{name="Static Castle",bpm=152,a=C(109,255,137),b=C(36,218,207),id=0,fx="glitch"},
+{name="Solar Pin",bpm=146,a=C(255,213,93),b=C(255,120,88),id=0,fx="burst"},
+{name="Polar Bishop",bpm=134,a=C(139,185,255),b=C(183,248,255),id=0,fx="orbit"},
+{name="Queen Circuit",bpm=156,a=C(248,94,255),b=C(119,92,255),id=0,fx="crown"},
+{name="Rift Opening",bpm=150,a=C(255,86,86),b=C(217,129,255),id=0,fx="lightning"},
+{name="Lunar Fork",bpm=140,a=C(164,255,237),b=C(123,130,255),id=0,fx="spiral"},
+{name="Amber Endgame",bpm=130,a=C(255,184,76),b=C(255,107,155),id=0,fx="petals"},
+{name="Hyper Tempo",bpm=162,a=C(215,255,77),b=C(56,226,255),id=0,fx="lightning"},
+{name="Ghost Pawn",bpm=136,a=C(186,155,255),b=C(93,116,233),id=0,fx="ghost"},
+{name="Prism Mate",bpm=148,a=C(255,119,212),b=C(102,245,255),id=0,fx="star"},
+{name="Final Rank",bpm=158,a=C(197,255,88),b=C(255,77,143),id=0,fx="star"},
+{name="Turbo Check",bpm=164,a=C(255,74,74),b=C(255,205,80),id=0,fx="shards"},
+{name="Phantom File",bpm=138,a=C(145,137,255),b=C(70,225,235),id=0,fx="ghost"},
+{name="Bass Cathedral",bpm=128,a=C(255,130,70),b=C(180,80,255),id=0,fx="rings"},
+{name="Voltage Rush",bpm=168,a=C(190,255,65),b=C(50,210,255),id=0,fx="lightning"},
+{name="Nocturne Rook",bpm=134,a=C(100,105,190),b=C(220,220,255),id=0,fx="orbit"},
+{name="Cherry Drift",bpm=150,a=C(255,70,120),b=C(255,180,205),id=0,fx="petals"},
+{name="Deep Sector",bpm=132,a=C(65,100,170),b=C(75,230,210),id=0,fx="wave"},
+{name="Overdrive Mate",bpm=172,a=C(255,225,65),b=C(255,85,65),id=0,fx="burst"},
+{name="Violet Engine",bpm=146,a=C(170,80,255),b=C(90,220,255),id=0,fx="spiral"},
+{name="Blackout Tempo",bpm=160,a=C(225,235,255),b=C(95,95,125),id=0,fx="glitch"},
+{name="Royal Frequency",bpm=142,a=C(255,195,85),b=C(170,115,255),id=0,fx="crown"},
 }
 
 local activeTrack=1
@@ -1501,9 +1512,13 @@ showGuide=function()
   button(p,"Return to board",30,465,250,55,closeModal,panel,23)
 end
 local function setMusic(on)
- local id=tracks[activeTrack].id
- musicOn=on and id&gt;0
- if musicOn then sound.SoundId="rbxassetid://"..id; sound:Play() else sound:Stop() end
+ local id=tracks[activeTrack] and tracks[activeTrack].id or 0
+ if not on or id&lt;=0 then musicOn=false; sound:Stop(); return false end
+ sound:Stop(); sound.SoundId="rbxassetid://"..tostring(id)
+ local ok=pcall(function() sound:Play() end)
+ musicOn=ok
+ if not ok then sound:Stop() end
+ return musicOn
 end
 local function selectTrack(n,save)
  if not tracks[n] then return end
@@ -1511,7 +1526,7 @@ local function selectTrack(n,save)
  if refreshTrackLabels then refreshTrackLabels() end
  sound:Stop(); sound.SoundId=""
  if tracks[n].id&gt;0 then sound.SoundId="rbxassetid://"..tracks[n].id end
- setMusic(true)
+ if tracks[n].id&gt;0 then setMusic(true) else setMusic(false) end
  if save then task.spawn(function() request("track",n) end) end
 end
 local function disc(p,x,y,col,secondary,seed)
@@ -1533,12 +1548,12 @@ local function musicMenu()
  local t=tracks[activeTrack]
  disc(p,32,110,t.a,t.b,activeTrack)
  txt(p,t.name,195,110,460,43,27,white,23,Enum.Font.GothamBlack)
- txt(p,t.bpm.." BPM  /  "..(t.id&gt;0 and "Audio linked" or "Audio awaiting upload"),195,153,490,35,16,muted,23)
- button(p,musicOn and "Pause" or "Play",195,199,125,48,function() setMusic(not musicOn); musicMenu() end,panel,23)
+ txt(p,t.bpm.." BPM  /  "..(t.id&gt;0 and "Audio linked" or "Audio not uploaded yet"),195,153,490,35,16,muted,23)
+ button(p,t.id&gt;0 and (musicOn and "Pause" or "Play") or "Audio pending",195,199,125,48,function() if t.id&gt;0 then setMusic(not musicOn); musicMenu() end end,panel,23)
  button(p,profile.favorites[tostring(activeTrack)] and "★ Favorited" or "☆ Favorite +15",330,199,190,48,function()
   if request("favorite",activeTrack) then musicMenu() end
  end,panel,23)
- txt(p,"PLAYLIST  /  "..musicPage.." OF 4",30,266,500,32,18,cyan,23)
+ txt(p,"PLAYLIST  /  "..musicPage.." OF 6",30,266,500,32,18,cyan,23)
  for j=1,5 do
   local n=(musicPage-1)*5+j; local track=tracks[n]
   if track then
@@ -1550,26 +1565,46 @@ local function musicMenu()
   end
  end
  button(p,"‹ Previous",30,525,180,46,function() musicPage=math.max(1,musicPage-1); musicMenu() end,panel,23)
- button(p,"Next ›",220,525,180,46,function() musicPage=math.min(4,musicPage+1); musicMenu() end,panel,23)
+ button(p,"Next ›",220,525,180,46,function() musicPage=math.min(6,musicPage+1); musicMenu() end,panel,23)
 end
 moveSoundEffect=function(square)
  if editStyle==0 then return end
- local track=tracks[activeTrack]; local x,y=pos(square); x+=228; y+=106
- local effect=box(stage,UDim2.fromOffset(1,1),UDim2.fromOffset(x,y),track.a,13); effect.BackgroundTransparency=1
- local count=8+activeTrack%7
- for n=1,count do
-  local angle=(n/count*2*math.pi)+(activeTrack*.19)
-  local radius=34+(n*activeTrack%5)*9
-  local col=n%2==0 and track.a or track.b
-  local size=4+activeTrack%4
-  local part=box(effect,UDim2.fromOffset(size,size),UDim2.new(),col,14)
-  local style=activeTrack%3
-  if style==0 then part.Rotation=45
-  elseif style==1 then corner(part,8)
-  else part.Size=UDim2.fromOffset(size*2,2); part.Rotation=math.deg(angle) end
-  anim(part,.42,{Position=UDim2.fromOffset(math.cos(angle)*radius,math.sin(angle)*radius),BackgroundTransparency=1})
+ local track=tracks[activeTrack]; if not track then return end
+ local x,y=pos(square); x+=228; y+=106
+ local effect=box(stage,UDim2.fromOffset(2,2),UDim2.fromOffset(x,y),track.a,13); effect.BackgroundTransparency=1
+ local kind=track.fx or "pulse"
+ local count=({pulse=12,neon=8,rings=3,orbit=10,shards=9,ghost=6,wave=11,petals=8,glitch=14,burst=16,lightning=7,spiral=12,crown=9,star=10})[kind] or 10
+ local function piece(w,h,color,px,py,rotation,roundness)
+  local part=box(effect,UDim2.fromOffset(w,h),UDim2.fromOffset(0,0),color,14)
+  part.AnchorPoint=Vector2.new(.5,.5); part.Rotation=rotation or 0
+  if roundness then corner(part,roundness) end
+  anim(part,.48,{Position=UDim2.fromOffset(px,py),BackgroundTransparency=1,Rotation=(rotation or 0)+(kind=="glitch" and 90 or 35)})
  end
- task.delay(.48,function() effect:Destroy() end)
+ if kind=="rings" or kind=="pulse" then
+  for n=1,(kind=="rings" and 3 or 2) do
+   local d=20+n*18; local ring=box(effect,UDim2.fromOffset(8,8),UDim2.fromOffset(0,0),track.a,14)
+   ring.BackgroundTransparency=1; corner(ring,30); stroke(ring,n%2==0 and track.b or track.a,.08)
+   anim(ring,.48,{Size=UDim2.fromOffset(d,d),Position=UDim2.fromOffset(-d/2,-d/2),BackgroundTransparency=1})
+  end
+ elseif kind=="neon" or kind=="glitch" then
+  for n=1,count do piece(kind=="glitch" and 18 or 5,kind=="glitch" and 3 or 18,n%2==0 and track.a or track.b,((n*29)%90)-45,((n*17)%70)-35,n*19,2) end
+ elseif kind=="shards" or kind=="lightning" then
+  for n=1,count do local a=n/count*math.pi*2; local rr=kind=="lightning" and (25+(n%3)*20) or 48; piece(kind=="lightning" and 3 or 5,kind=="lightning" and 27 or 13,n%2==0 and track.a or track.b,math.cos(a)*rr,math.sin(a)*rr,math.deg(a)+45,2) end
+ elseif kind=="orbit" or kind=="spiral" or kind=="star" then
+  for n=1,count do local a=n/count*math.pi*2+(kind=="spiral" and .5 or 0); local rr=kind=="spiral" and 12+n*4 or (kind=="star" and (n%2==0 and 52 or 27) or 43); piece(kind=="star" and 5 or 7,kind=="star" and 5 or 10,n%2==0 and track.a or track.b,math.cos(a)*rr,math.sin(a)*rr,math.deg(a),kind=="star" and 5 or 3) end
+ elseif kind=="ghost" then
+  for n=1,6 do local d=14+n*7; local g=box(effect,UDim2.fromOffset(d,d),UDim2.fromOffset(0,0),n%2==0 and track.a or track.b,14); g.BackgroundTransparency=.45; corner(g,d/2); anim(g,.55,{Position=UDim2.fromOffset((n%2==0 and 1 or -1)*n*8,-n*9),BackgroundTransparency=1,Rotation=n*24}) end
+ elseif kind=="wave" then
+  for n=1,11 do piece(4,18,n%2==0 and track.a or track.b,(n-6)*9,math.sin(n*.7)*32,n*8,3) end
+ elseif kind=="petals" then
+  for n=1,8 do local a=n/8*math.pi*2; piece(9,20,n%2==0 and track.a or track.b,math.cos(a)*43,math.sin(a)*43,math.deg(a),9) end
+ elseif kind=="crown" then
+  for n=1,5 do piece(6,26,n%2==0 and track.a or track.b,(n-3)*17,-24-math.abs(n-3)*5,(n-3)*18,3) end
+  for n=1,4 do piece(5,5,track.b,(n-2.5)*18,18,45,5) end
+ else
+  for n=1,count do local a=n/count*math.pi*2; local rr=40+(n%3)*7; piece(5,5,n%2==0 and track.a or track.b,math.cos(a)*rr,math.sin(a)*rr,45,5) end
+ end
+ task.delay(.58,function() if effect and effect.Parent then effect:Destroy() end end)
 end
 
 local function settingsMenu()
