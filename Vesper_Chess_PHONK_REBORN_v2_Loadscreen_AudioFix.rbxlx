@@ -1787,11 +1787,27 @@ showShop=function()
  gradient(wallet,C(64,48,105),C(31,29,58),0)
  txt(wallet,"YOUR COINS",15,7,125,22,12,muted,24,Enum.Font.GothamBlack)
  txt(wallet,tostring(profile.coins),15,27,210,31,25,lime,24,Enum.Font.GothamBlack)
- button(p,"GUARANTEED UNLOCK  /  60",475,112,190,48,function()
+ button(p,"SPIN  /  60 COINS",475,112,190,48,function()
   local ok,result=request("spin")
   if ok then
    render()
-   if result=="UNLOCKED" and profile.lastRoll then revealUnlocked(profile.lastRoll)
+   if result=="UNLOCKED" and profile.lastRoll then
+    local target=profile.lastRoll
+    local spin=popup("VESPER STYLE SPIN","Unlocking your next style...")
+    local display=txt(spin,"",80,170,720,90,30,lime,23,Enum.Font.GothamBlack)
+    local sequence={1,2,3,4,5,6,7,8,9,10,11,12}
+    local steps=28
+    for step=1,steps do
+     local id=sequence[(step-1)%#sequence+1]
+     display.Text=itemNames[id]
+     display.TextColor3=itemColor(id)
+     task.wait(.045+(.012*step))
+    end
+    display.Text=itemNames[target]
+    display.TextColor3=itemColor(target)
+    task.wait(.45)
+    closeModal()
+    revealUnlocked(target)
    elseif result=="ALL_UNLOCKED" then
     local notice=popup("COLLECTION COMPLETE","You already own every available cosmetic.")
     button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
@@ -1799,7 +1815,10 @@ showShop=function()
   elseif result=="NOT_ENOUGH_COINS" then
    local notice=popup("NOT ENOUGH COINS","You need 60 coins for a guaranteed cosmetic unlock.")
    button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
-  else showShop() end
+  else
+   local notice=popup("SPIN UNAVAILABLE","The profile service did not respond. Your coins were not spent.")
+   button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+  end
  end,C(67,100,43),23)
  button(p,"SUPPORT",680,112,170,48,showSupport,C(54,43,82),23)
  txt(p,"FEATURED COSMETICS",30,184,520,28,16,cyan,23,Enum.Font.GothamBlack)
