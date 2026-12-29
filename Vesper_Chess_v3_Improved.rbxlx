@@ -217,6 +217,52 @@ local function freshProfile()
  return {coins=100,elo=1200,owned={1,4,7,10},board=1,trail=1,burst=1,entrance=1,
   cinema=2,track=1,favorites={},favRewards={},day="",daily=dayGoals(),mastery={0,0,0,0,0,0}}
 end
+local function safeInteger(value,defaultValue,minimum,maximum)
+ if type(value)~="number" or value~=value then return defaultValue end
+ return math.clamp(math.floor(value),minimum,maximum)
+end
+local function normalizeProfile(q)
+ q.coins=safeInteger(q.coins,100,0,1000000000)
+ q.elo=safeInteger(q.elo,1200,100,10000)
+ q.board=safeInteger(q.board,1,1,3)
+ q.trail=safeInteger(q.trail,1,1,3)
+ q.burst=safeInteger(q.burst,1,1,3)
+ q.entrance=safeInteger(q.entrance,1,1,3)
+ q.cinema=safeInteger(q.cinema,2,0,2)
+ q.track=safeInteger(q.track,1,1,19)
+ local owned,seen={},{}
+ for _,id in ipairs(type(q.owned)=="table" and q.owned or {1,4,7,10}) do
+  if type(id)=="number" and id%1==0 and id>=1 and id<=12 and not seen[id] then
+   seen[id]=true; table.insert(owned,id)
+  end
+ end
+ for _,id in ipairs({1,4,7,10}) do if not seen[id] then table.insert(owned,id) end end
+ q.owned=owned
+ for _,field in ipairs({"favorites","favRewards"}) do
+  local clean={}
+  if type(q[field])=="table" then
+   for key,value in pairs(q[field]) do
+    local id=tonumber(key)
+    if id and id%1==0 and id>=1 and id<=19 and value==true then clean[tostring(id)]=true end
+   end
+  end
+  q[field]=clean
+ end
+ if type(q.daily)~="table" then q.daily=dayGoals() end
+ for _,field in ipairs({"games","captures","checks","wins","bots"}) do
+  q.daily[field]=safeInteger(q.daily[field],0,0,1000000)
+ end
+ if type(q.daily.claimed)~="table" then q.daily.claimed={} end
+ local claims={}
+ for _,field in ipairs({"games","captures","checks","wins"}) do claims[field]=q.daily.claimed[field]==true end
+ q.daily.claimed=claims
+ if type(q.mastery)~="table" then q.mastery={0,0,0,0,0,0} end
+ for i=1,6 do q.mastery[i]=safeInteger(q.mastery[i],0,0,1000000) end
+ if type(q.day)~="string" then q.day="" end
+ if q.lastRoll~=nil then q.lastRoll=safeInteger(q.lastRoll,0,1,12) end
+ q.lastDuplicate=q.lastDuplicate==true
+ return q
+end
 local function loadProfile(p)
  if profiles[p] then return profiles[p] end
  if loading[p] then repeat task.wait() until not loading[p]; return profiles[p] end
@@ -235,6 +281,7 @@ local function loadProfile(p)
   local b,elo=pcall(function() return oldRatings:GetAsync(key) end)
   if b and type(elo)=="number" then q.elo=elo end
  end
+ q=normalizeProfile(q)
  if q.day~=today() then
   q.day=today(); q.daily=dayGoals(); q.coins+=25; q.loginBonus=25
  end
@@ -349,7 +396,6 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    end
    if not chosen then valid=false; break end
    local piece=b[chosen.a]
-   local _,targetRank=math.modf((chosen.z-1)/8)
    local promotes=math.floor((chosen.z-1)/8)==(side==1 and 0 or 7) and math.abs(piece)==1
    if promotes and step[3]==nil then valid=false; break end
    chosen.promo=promotes and step[3] or 5
