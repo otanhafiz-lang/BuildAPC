@@ -1944,8 +1944,37 @@ if audioId&gt;0 then
   if ok then musicStatus="Audio preloaded" else musicStatus="Audio will load when Play Phonk is pressed" end
  end)
 end
-Run.RenderStepped:Connect(function()
- local clockNow=os.clock(); local t=clockNow*trackBpm()/60*math.pi*2*sound.PlaybackSpeed
+Run.RenderStepped:Connect(function(dt)
+ local clockNow=os.clock()
+ local bpm=trackBpm()
+ local beatTime=clockNow*bpm/60*math.pi*2
+ local audioBeat=0
+ if musicOn and sound.IsPlaying then
+  audioBeat=(sound.TimePosition*bpm/60*math.pi*2)
+ end
+ local t=musicOn and sound.IsPlaying and audioBeat or beatTime
+ local pulse=(math.sin(t-math.pi/2)+1)*.5
+ -- Living 2D vortex: counter-rotating rings, spinning energy spokes and a breathing core.
+ for n,ring in ipairs(vortexRings) do
+  local direction=n%2==0 and -1 or 1
+  ring.Rotation=(ring.Rotation+dt*(direction*(9+n*5)))%360
+  local outline=ring:FindFirstChildOfClass("UIStroke")
+  if outline then
+   outline.Transparency=.76-pulse*.12-(n==1 and .06 or 0)
+   outline.Thickness=(n==1 and 2.2 or 1.25)+pulse*(n==1 and 1.25 or .45)
+  end
+ end
+ for n,spoke in ipairs(vortexSpokes) do
+  spoke.Rotation=(spoke.Rotation+dt*(n%2==0 and -34 or 34))%360
+  local wave=(math.sin(t+n*.55)+1)*.5
+  spoke.BackgroundTransparency=.78-wave*.32
+  spoke.Size=UDim2.fromOffset(2,12+wave*19)
+ end
+ local coreSize=18+pulse*12
+ vortexCore.Size=UDim2.fromOffset(coreSize,coreSize)
+ vortexCore.Position=UDim2.fromOffset((210-coreSize)/2,(210-coreSize)/2)
+ vortexCore.BackgroundTransparency=.72-pulse*.28
+ vortexCore.Rotation=(vortexCore.Rotation+dt*42)%360
  for n,bar in ipairs(bars) do
   local h=5+math.floor((math.sin(t+n*.8)+1)*8*(1-math.abs(n-6)/17))
   bar.Size=UDim2.fromOffset(4,h); bar.Position=UDim2.fromOffset(424+(n-1)*7,24-h/2)
