@@ -1808,19 +1808,31 @@ showDaily=function()
  local p=popup("DAILY REWARDS","Login streak rewards + daily chess objectives / reset at midnight UTC.")
  local login=box(p,UDim2.fromOffset(820,86),UDim2.fromOffset(30,105),C(44,37,75),23); corner(login,14); stroke(login,C(155,99,255),.35)
  txt(login,"DAY "..streak.." / 7 STREAK",16,7,310,30,20,lime,24,Enum.Font.GothamBlack)
- txt(login,"Daily login reward  ·  "..reward.." coins",16,39,400,28,15,white,24)
+ txt(login,profile.loginClaimed and ("Collected +"..(profile.lastLoginReward or reward).." coins today") or ("Today's login reward  ·  "..reward.." coins"),16,39,440,28,15,white,24)
  button(login,profile.loginClaimed and "CLAIMED ✓" or "CLAIM "..reward.." COINS",620,19,180,48,function()
-  if not profile.loginClaimed and request("claimDaily") then render(); showDaily() end
+  if not profile.loginClaimed then
+   if request("claimDaily") then render(); showDaily() else
+    local retry=txt(p,"Could not connect. Try again.",30,565,450,24,14,pink,24)
+   end
+  end
  end,profile.loginClaimed and C(55,61,68) or C(75,105,48),24)
+ local ladder=box(p,UDim2.fromOffset(820,72),UDim2.fromOffset(30,198),C(27,27,51),23); corner(ladder,13)
+ for day=1,7 do
+  local x=10+(day-1)*114
+  local done=day&lt;streak or (day==streak and profile.loginClaimed)
+  local tile=box(ladder,UDim2.fromOffset(104,54),UDim2.fromOffset(x,9),done and C(49,81,55) or (day==streak and C(75,57,115) or C(42,43,65)),24); corner(tile,10)
+  txt(tile,"DAY "..day,5,3,94,20,12,done and lime or white,25,Enum.Font.GothamBold)
+  txt(tile,rewards[day].." COINS",5,25,94,20,12,done and lime or muted,25)
+ end
  local data=profile.daily
  for n,g in ipairs({{"games","Complete a game",1,20},{"captures","Capture pieces",3,15},
   {"checks","Give checks",2,15},{"wins","Win a game",1,25}}) do
   local count=data[g[1]] or 0
   card(p,g[2],math.min(count,g[3]).." / "..g[3].."  ·  "..g[4].." coins"..(data.claimed[g[1]] and "  ·  Claimed" or ""),
-   30+((n-1)%2)*420,207+math.floor((n-1)/2)*105,400,92,C(49+n*6,43,88),function() end)
+   30+((n-1)%2)*420,282+math.floor((n-1)/2)*90,400,80,C(49+n*6,43,88),function() end)
  end
- txt(p,"Ranked games count toward goals. Completed bot games count up to three times daily. Quest rewards are credited automatically.",30,425,820,48,15,muted,23)
- button(p,"Open phonk player",30,495,250,48,musicMenu,panel,23)
+ txt(p,"Ranked games count toward goals. Completed bot games count up to three times daily. Quest rewards are credited automatically.",30,475,820,42,14,muted,23)
+ button(p,"Open phonk player",30,525,250,44,musicMenu,panel,23)
 end
 
 local rail=box(stage,UDim2.fromOffset(166,710),UDim2.fromOffset(8,5),ink,3); rail.BackgroundTransparency=1
@@ -1858,12 +1870,15 @@ local function updateAnalysis()
  local top=flip and 0 or 1-fraction
  anim(evalWhite,.3,{Size=UDim2.fromScale(1,fraction),Position=UDim2.fromScale(0,top)})
  evalText.Text=math.abs(score)&gt;=9000 and (score&gt;0 and "+M" or "−M") or string.format("%+.2f",score/100)
- evalSide.Text=math.abs(score)&lt;35 and "Equal position" or (score&gt;0 and "White advantage" or "Black advantage")
+ local playerSide=mode=="online" and (onlineColor or 1) or 1
+ local playerScore=score*playerSide
+ evalSide.Text=math.abs(score)&lt;35 and "Even match" or (playerScore&gt;90 and "YOU DOMINATE" or playerScore&lt; -90 and "OPPONENT DOMINATES" or (playerScore&gt;0 and "You have an edge" or "Opponent has an edge"))
+ evalSide.TextColor3=math.abs(score)&lt;35 and muted or (playerScore&gt;90 and lime or playerScore&lt; -90 and pink or white)
  evalText.TextColor3=score&gt;=0 and white or pink
  local strength=math.clamp((math.abs(score)-90)/950,0,1)
  local neutralA=C(29,21,53); local neutralB=C(8,13,27)
- local leadA=score&gt;90 and C(24,89,116) or score&lt; -90 and C(91,35,102) or neutralA
- local leadB=score&gt;90 and C(8,31,52) or score&lt; -90 and C(35,10,38) or neutralB
+ local leadA=playerScore&gt;90 and C(35,100,76) or playerScore&lt; -90 and C(113,38,70) or neutralA
+ local leadB=playerScore&gt;90 and C(8,35,30) or playerScore&lt; -90 and C(42,12,31) or neutralB
  local a=neutralA:Lerp(leadA,strength); local z=neutralB:Lerp(leadB,strength)
  bg.BackgroundColor3=a; bgGradient.Color=ColorSequence.new(a,z)
 end
@@ -1989,8 +2004,12 @@ Run.RenderStepped:Connect(function()
  if vortexRings then
   for n,ring in ipairs(vortexRings) do ring.Rotation=(n%2==0 and -1 or 1)*clockNow*(8+n*3) end
   for n,spoke in ipairs(vortexSpokes) do spoke.Rotation=(n-1)*22.5+clockNow*(n%2==0 and -12 or 12) end
-  vortexCore.Size=UDim2.fromOffset(24+math.sin(clockNow*2.4)*5,24+math.sin(clockNow*2.4)*5)
-  vortexCore.Position=UDim2.fromOffset((190-vortexCore.Size.X.Offset)/2,(190-vortexCore.Size.Y.Offset)/2)
+  local beatPulse=math.sin(clockNow*trackBpm()/60*math.pi*2*sound.PlaybackSpeed)
+  local auraPower=math.clamp(math.abs(evaluatedScore or 0)/900,0,1)
+  local coreSize=24+math.max(0,beatPulse)*5+auraPower*5
+  vortexCore.Size=UDim2.fromOffset(coreSize,coreSize)
+  vortexCore.Position=UDim2.fromOffset((190-coreSize)/2,(190-coreSize)/2)
+  vortexCore.BackgroundTransparency=.78-auraPower*.2
  end
  local t=clockNow*trackBpm()/60*math.pi*2*sound.PlaybackSpeed
  for n,bar in ipairs(bars) do
