@@ -684,6 +684,37 @@ local gui=Instance.new("ScreenGui"); gui.Name="VesperChess"; gui.IgnoreGuiInset=
 -- GetTranslatorForPlayerAsync only reads translations already published by the
 -- experience; it does not machine-translate arbitrary text at runtime.
 gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; gui.Parent=player:WaitForChild("PlayerGui")
+
+-- PHONK LOADSCREEN v1: a short branded startup sequence, never an infinite wait.
+local loadingOverlay=box(gui,UDim2.fromScale(1,1),UDim2.new(),ink,100)
+loadingOverlay.Name="VesperLoadingScreen"
+gradient(loadingOverlay,C(30,18,57),C(7,12,25),28)
+local loadTitle=txt(loadingOverlay,"VESPER",0,0,420,76,52,lime,102,Enum.Font.GothamBlack)
+loadTitle.AnchorPoint=Vector2.new(.5,.5); loadTitle.Position=UDim2.fromScale(.5,.43); loadTitle.TextXAlignment=Enum.TextXAlignment.Center
+local loadSub=txt(loadingOverlay,"CHESS  /  PHONK REBORN",0,0,420,32,16,white,102)
+loadSub.AnchorPoint=Vector2.new(.5,.5); loadSub.Position=UDim2.fromScale(.5,.51); loadSub.TextXAlignment=Enum.TextXAlignment.Center
+local loadTrack=box(loadingOverlay,UDim2.fromOffset(280,5),UDim2.new(.5,-140,.59,0),C(54,47,82),102); corner(loadTrack,6)
+local loadFill=box(loadTrack,UDim2.fromScale(.08,1),UDim2.new(),lime,103); corner(loadFill,6)
+local loadStatus=txt(loadingOverlay,"Preparing the board...",0,0,420,26,13,muted,102)
+loadStatus.AnchorPoint=Vector2.new(.5,.5); loadStatus.Position=UDim2.fromScale(.5,.64); loadStatus.TextXAlignment=Enum.TextXAlignment.Center
+task.spawn(function()
+ for n=1,12 do
+  if not loadingOverlay.Parent then return end
+  anim(loadFill,.22,{Size=UDim2.fromScale(.08+n*.075,1)})
+  task.wait(.24)
+ end
+end)
+local function finishLoading(message)
+ if not loadingOverlay or not loadingOverlay.Parent then return end
+ loadStatus.Text=message or "Ready"
+ anim(loadingOverlay,.35,{BackgroundTransparency=1})
+ for _,o in ipairs(loadingOverlay:GetDescendants()) do
+  if o:IsA("GuiObject") then anim(o,.25,{BackgroundTransparency=1}) end
+  if o:IsA("TextLabel") then anim(o,.25,{TextTransparency=1}) end
+ end
+ task.delay(.4,function() if loadingOverlay then loadingOverlay:Destroy() end end)
+end
+
 local function registerTranslatable(object)
  if object and object:IsA("GuiObject") then object.AutoLocalize=true end
 end
@@ -1485,10 +1516,49 @@ showGuide=function()
   end,5)
   button(p,"Return to board",30,465,250,55,closeModal,panel,23)
 end
+local musicStatus="Ready"
+local musicLoadToken=0
 local function setMusic(on)
- local id=tracks[activeTrack].id
- musicOn=on and id&gt;0
- if musicOn then sound.SoundId="rbxassetid://"..id; sound:Play() else sound:Stop() end
+ local track=tracks[activeTrack]
+ local id=track and tonumber(track.id) or 0
+ if not on then
+  musicLoadToken+=1; musicOn=false; sound:Stop(); musicStatus="Paused"; return false
+ end
+ if id&lt;=0 then
+  musicOn=false; sound:Stop()
+  musicStatus="This track has no uploaded audio yet."
+  return false
+ end
+ musicLoadToken+=1
+ local token=musicLoadToken
+ musicOn=true; musicStatus="Loading audio..."
+ sound:Stop()
+ sound.SoundId="rbxassetid://"..tostring(id)
+ sound.TimePosition=0
+ task.spawn(function()
+  local ContentProvider=game:GetService("ContentProvider")
+  local ok,err=pcall(function()
+   ContentProvider:PreloadAsync({sound},function(_,status)
+    if token~=musicLoadToken then return end
+    if status==Enum.AssetFetchStatus.Success then musicStatus="Audio ready"
+    else musicStatus="Audio could not be loaded. Check Roblox audio permissions." end
+   end)
+  end)
+  if token~=musicLoadToken then return end
+  if not ok then musicStatus="Audio loading failed. Check asset permissions." end
+  local started,playErr=pcall(function() sound:Play() end)
+  if not started then musicOn=false; musicStatus="Playback error: "..tostring(playErr); return end
+  local deadline=os.clock()+8
+  while token==musicLoadToken and os.clock()&lt;deadline and not sound.IsLoaded do task.wait(.15) end
+  if token~=musicLoadToken then return end
+  if sound.IsLoaded and sound.TimeLength&gt;0 then
+   musicStatus="Now playing: "..track.name
+  else
+   musicOn=false; sound:Stop()
+   musicStatus="Audio unavailable. The asset may be private or not permitted for this experience."
+  end
+ end)
+ return true
 end
 local function selectTrack(n,save)
  if not tracks[n] then return end
@@ -1519,7 +1589,14 @@ local function musicMenu()
  disc(p,32,110,t.a,t.b,activeTrack)
  txt(p,t.name,195,110,460,43,27,white,23,Enum.Font.GothamBlack)
  txt(p,t.bpm.." BPM  /  "..(t.id&gt;0 and "Audio linked" or "Audio awaiting upload"),195,153,490,35,16,muted,23)
- button(p,musicOn and "Pause" or "Play",195,199,125,48,function() setMusic(not musicOn); musicMenu() end,panel,23)
+ local playbackStatus=txt(p,musicStatus,195,246,620,22,13,musicOn and lime or muted,23)
+ local function refreshPlaybackStatus() if playbackStatus and playbackStatus.Parent then playbackStatus.Text=musicStatus; playbackStatus.TextColor3=musicOn and lime or muted end end
+ task.spawn(function() for _=1,30 do task.wait(.2); if not playbackStatus.Parent then return end; refreshPlaybackStatus() end end)
+ button(p,musicOn and "Pause" or "▶  Play Phonk",195,199,160,48,function()
+  if musicOn then setMusic(false); musicMenu()
+  elseif (tracks[activeTrack].id or 0)&gt;0 then setMusic(true); musicMenu()
+  else musicStatus="This track has no uploaded audio yet. Select Vesper Original to listen."; musicMenu() end
+ end,panel,23)
  button(p,profile.favorites[tostring(activeTrack)] and "★ Favorited" or "☆ Favorite +15",330,199,190,48,function()
   if request("favorite",activeTrack) then musicMenu() end
  end,panel,23)
@@ -1850,6 +1927,7 @@ local function onRemote(kind,a,z,promo)
  end
 end
 render()
+task.delay(1.15,function() finishLoading("Ready — welcome to Vesper Chess") end)
 task.spawn(function()
  remote=remote or RS:WaitForChild("VesperMatch",30)
  if remote then remote.OnClientEvent:Connect(onRemote) end
@@ -1859,7 +1937,12 @@ task.spawn(function()
  end
  if remote then remote:FireServer("sync") end
 end)
-if audioId&gt;0 then setMusic(true) end
+if audioId&gt;0 then
+ task.spawn(function()
+  local ok=pcall(function() game:GetService("ContentProvider"):PreloadAsync({sound}) end)
+  if ok then musicStatus="Audio preloaded" else musicStatus="Audio will load when Play Phonk is pressed" end
+ end)
+end
 Run.RenderStepped:Connect(function()
  local clockNow=os.clock(); local t=clockNow*trackBpm()/60*math.pi*2*sound.PlaybackSpeed
  for n,bar in ipairs(bars) do
