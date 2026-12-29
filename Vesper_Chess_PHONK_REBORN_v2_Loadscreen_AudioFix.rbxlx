@@ -1703,14 +1703,28 @@ local function equipped(id) local v=itemValues[id]; return profile[v[1]]==v[2] e
 local function itemColor(n)
  return ({C(54,92,124),C(98,55,133),C(47,111,84),C(53,91,150),C(137,55,100),C(90,113,44)})[(n-1)%6+1]
 end
+local function revealUnlocked(n)
+ local p=popup("NEW STYLE UNLOCKED","The selected cosmetic has been added to your collection")
+ local col=itemColor(n)
+ for i=1,3 do
+  local diameter=48+i*42
+  local ring=box(p,UDim2.fromOffset(18,18),UDim2.fromOffset(441,245),col,22)
+  ring.BackgroundTransparency=1; corner(ring,100)
+  local line=Instance.new("UIStroke",ring); line.Color=col; line.Thickness=2.5; line.Transparency=.18+i*.12
+  anim(ring,.42+i*.08,{Size=UDim2.fromOffset(diameter,diameter),Position=UDim2.fromOffset(450-diameter/2,254-diameter/2)})
+  anim(line,.55,{Transparency=1,Thickness=.7})
+ end
+ card(p,itemNames[n],"✓  ADDED TO YOUR COLLECTION",225,190,450,132,col,function() showInventory() end)
+ button(p,"CONTINUE",345,390,210,52,function() showShop() end,C(72,48,112),23)
+end
 showInventory=function()
  local p=popup("YOUR COLLECTION","Your unlocked styles — select any item to equip it")
  local count=0
  for n,name in ipairs(itemNames) do if owned(n) then
   count+=1
-  local x=30+((count-1)%3)*285; local y=126+math.floor((count-1)/3)*124
+  local x=30+((count-1)%3)*285; local y=120+math.floor((count-1)/3)*96
   local status=equipped(n) and "✓  EQUIPPED  ·  ACTIVE" or "OWNED  ·  CLICK TO EQUIP"
-  card(p,name,status,x,y,255,106,itemColor(n),function()
+  card(p,name,status,x,y,255,82,itemColor(n),function()
    if not equipped(n) and request("equip",n) then
     render(); showInventory()
    end
@@ -1762,7 +1776,8 @@ showShop=function()
   card(p,itemNames[n],status,x,y,255,100,itemColor(n),function()
    if owned(n) then showInventory()
    elseif request("buy",n) then
-    render(); showShop()
+    render()
+    if owned(n) then revealUnlocked(n) else showShop() end
    end
   end)
  end
