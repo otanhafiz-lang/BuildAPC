@@ -685,36 +685,6 @@ local gui=Instance.new("ScreenGui"); gui.Name="VesperChess"; gui.IgnoreGuiInset=
 -- experience; it does not machine-translate arbitrary text at runtime.
 gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; gui.Parent=player:WaitForChild("PlayerGui")
 
--- PHONK LOADSCREEN v1: a short branded startup sequence, never an infinite wait.
-local loadingOverlay=box(gui,UDim2.fromScale(1,1),UDim2.new(),ink,100)
-loadingOverlay.Name="VesperLoadingScreen"
-gradient(loadingOverlay,C(30,18,57),C(7,12,25),28)
-local loadTitle=txt(loadingOverlay,"VESPER",0,0,420,76,52,lime,102,Enum.Font.GothamBlack)
-loadTitle.AnchorPoint=Vector2.new(.5,.5); loadTitle.Position=UDim2.fromScale(.5,.43); loadTitle.TextXAlignment=Enum.TextXAlignment.Center
-local loadSub=txt(loadingOverlay,"CHESS  /  PHONK REBORN",0,0,420,32,16,white,102)
-loadSub.AnchorPoint=Vector2.new(.5,.5); loadSub.Position=UDim2.fromScale(.5,.51); loadSub.TextXAlignment=Enum.TextXAlignment.Center
-local loadTrack=box(loadingOverlay,UDim2.fromOffset(280,5),UDim2.new(.5,-140,.59,0),C(54,47,82),102); corner(loadTrack,6)
-local loadFill=box(loadTrack,UDim2.fromScale(.08,1),UDim2.new(),lime,103); corner(loadFill,6)
-local loadStatus=txt(loadingOverlay,"Preparing the board...",0,0,420,26,13,muted,102)
-loadStatus.AnchorPoint=Vector2.new(.5,.5); loadStatus.Position=UDim2.fromScale(.5,.64); loadStatus.TextXAlignment=Enum.TextXAlignment.Center
-task.spawn(function()
- for n=1,12 do
-  if not loadingOverlay.Parent then return end
-  anim(loadFill,.22,{Size=UDim2.fromScale(.08+n*.075,1)})
-  task.wait(.24)
- end
-end)
-local function finishLoading(message)
- if not loadingOverlay or not loadingOverlay.Parent then return end
- loadStatus.Text=message or "Ready"
- anim(loadingOverlay,.35,{BackgroundTransparency=1})
- for _,o in ipairs(loadingOverlay:GetDescendants()) do
-  if o:IsA("GuiObject") then anim(o,.25,{BackgroundTransparency=1}) end
-  if o:IsA("TextLabel") then anim(o,.25,{TextTransparency=1}) end
- end
- task.delay(.4,function() if loadingOverlay then loadingOverlay:Destroy() end end)
-end
-
 local function registerTranslatable(object)
  if object and object:IsA("GuiObject") then object.AutoLocalize=true end
 end
@@ -745,6 +715,37 @@ local function button(p,t,x,y,w,h,fn,col,z)
  b.MouseLeave:Connect(function() anim(b,.18,{BackgroundColor3=base}) end)
  b.Activated:Connect(fn); registerTranslatable(b); return b
 end
+-- PHONK LOADSCREEN v1: a short branded startup sequence, never an infinite wait.
+local loadingOverlay=box(gui,UDim2.fromScale(1,1),UDim2.new(),ink,100)
+loadingOverlay.Name="VesperLoadingScreen"
+gradient(loadingOverlay,C(30,18,57),C(7,12,25),28)
+local loadTitle=txt(loadingOverlay,"VESPER",0,0,420,76,52,lime,102,Enum.Font.GothamBlack)
+loadTitle.AnchorPoint=Vector2.new(.5,.5); loadTitle.Position=UDim2.fromScale(.5,.43); loadTitle.TextXAlignment=Enum.TextXAlignment.Center
+local loadSub=txt(loadingOverlay,"CHESS  /  PHONK REBORN",0,0,420,32,16,white,102)
+loadSub.AnchorPoint=Vector2.new(.5,.5); loadSub.Position=UDim2.fromScale(.5,.51); loadSub.TextXAlignment=Enum.TextXAlignment.Center
+local loadTrack=box(loadingOverlay,UDim2.fromOffset(280,5),UDim2.new(.5,-140,.59,0),C(54,47,82),102); corner(loadTrack,6)
+local loadFill=box(loadTrack,UDim2.fromScale(.08,1),UDim2.new(),lime,103); corner(loadFill,6)
+local loadStatus=txt(loadingOverlay,"Preparing the board...",0,0,420,26,13,muted,102)
+loadStatus.AnchorPoint=Vector2.new(.5,.5); loadStatus.Position=UDim2.fromScale(.5,.64); loadStatus.TextXAlignment=Enum.TextXAlignment.Center
+task.spawn(function()
+ for n=1,12 do
+  if not loadingOverlay.Parent then return end
+  anim(loadFill,.22,{Size=UDim2.fromScale(.08+n*.075,1)})
+  task.wait(.24)
+ end
+end)
+local function finishLoading(message)
+ if not loadingOverlay or not loadingOverlay.Parent then return end
+ loadStatus.Text=message or "Ready"
+ anim(loadingOverlay,.35,{BackgroundTransparency=1})
+ for _,o in ipairs(loadingOverlay:GetDescendants()) do
+  if o:IsA("GuiObject") then anim(o,.25,{BackgroundTransparency=1}) end
+  if o:IsA("TextLabel") then anim(o,.25,{TextTransparency=1}) end
+ end
+ task.delay(.4,function() if loadingOverlay then loadingOverlay:Destroy() end end)
+end
+
+
 local bg=box(gui,UDim2.fromScale(1,1),UDim2.new(),ink)
 local bgGradient=gradient(bg,C(29,21,53),C(8,13,27),32)
 local rng=Random.new(41)
