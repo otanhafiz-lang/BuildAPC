@@ -215,7 +215,7 @@ local function today() return os.date("!%Y-%m-%d") end
 local function dayGoals() return {games=0,captures=0,checks=0,wins=0,bots=0,claimed={}} end
 local function freshProfile()
  return {coins=100,elo=1200,owned={1,4,7,10},board=1,trail=1,burst=1,entrance=1,
-  cinema=2,track=1,favorites={},favRewards={},day="",daily=dayGoals(),mastery={0,0,0,0,0,0}}
+  cinema=2,track=1,favorites={},favRewards={},day="",daily=dayGoals(),mastery={0,0,0,0,0,0},streak=0,lastLoginDay="",loginClaimed=false,lastLoginReward=0}
 end
 local function safeInteger(value,defaultValue,minimum,maximum)
  if type(value)~="number" or value~=value then return defaultValue end
@@ -261,6 +261,10 @@ local function normalizeProfile(q)
  if type(q.day)~="string" then q.day="" end
  if q.lastRoll~=nil then q.lastRoll=safeInteger(q.lastRoll,0,1,12) end
  q.lastDuplicate=q.lastDuplicate==true
+ q.streak=safeInteger(q.streak,0,0,7)
+ if type(q.lastLoginDay)~="string" then q.lastLoginDay="" end
+ q.loginClaimed=q.loginClaimed==true
+ q.lastLoginReward=safeInteger(q.lastLoginReward,0,0,120)
  return q
 end
 local function loadProfile(p)
@@ -282,8 +286,12 @@ local function loadProfile(p)
   if b and type(elo)=="number" then q.elo=elo end
  end
  q=normalizeProfile(q)
- if q.day~=today() then
-  q.day=today(); q.daily=dayGoals(); q.coins+=25; q.loginBonus=25
+ if q.day~=today() then q.day=today(); q.daily=dayGoals() end
+ local currentDay=today()
+ if q.lastLoginDay~=currentDay then
+  local yesterday=os.date("!%Y-%m-%d",os.time()-86400)
+  q.streak=q.lastLoginDay==yesterday and math.min((q.streak or 0)+1,7) or 1
+  q.lastLoginDay=currentDay; q.loginClaimed=false; q.lastLoginReward=0
  end
  profiles[p]=q; loading[p]=nil
  return q
@@ -323,7 +331,13 @@ end
 local goals={{key="games",target=1,reward=20},{key="captures",target=3,reward=15},
  {key="checks",target=2,reward=15},{key="wins",target=1,reward=25}}
 local function refreshDay(q)
- if q.day~=today() then q.day=today(); q.daily=dayGoals(); q.coins+=25; q.loginBonus=25 end
+ local currentDay=today()
+ if q.day~=currentDay then q.day=currentDay; q.daily=dayGoals() end
+ if q.lastLoginDay~=currentDay then
+  local yesterday=os.date("!%Y-%m-%d",os.time()-86400)
+  q.streak=q.lastLoginDay==yesterday and math.min((q.streak or 0)+1,7) or 1
+  q.lastLoginDay=currentDay; q.loginClaimed=false; q.lastLoginReward=0
+ end
 end
 local function recordGame(p,stats)
  local q=loadProfile(p); refreshDay(q)
@@ -352,6 +366,12 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
  refreshDay(q)
  if action=="load" then
   local result=table.clone(q); q.loginBonus=nil; saveProfile(p); return result
+ elseif action=="claimDaily" then
+  if not q.loginClaimed then
+   local rewards={25,35,45,55,70,90,120}
+   local reward=rewards[q.streak or 1] or 25
+   q.coins+=reward; q.loginClaimed=true; q.lastLoginReward=reward
+  end
  elseif action=="leaderboard" then
   if rankCache and os.clock()-rankCache.at&lt;60 then return rankCache.rows end
   local rows={}
@@ -769,7 +789,7 @@ local function button(p,t,x,y,w,h,fn,col,z)
  b.Activated:Connect(fn); registerTranslatable(b); return b
 end
 local bg=box(gui,UDim2.fromScale(1,1),UDim2.new(),ink)
-gradient(bg,C(29,21,53),C(8,13,27),32)
+local bgGradient=gradient(bg,C(29,21,53),C(8,13,27),32)
 local rng=Random.new(41)
 for n=1,75 do
  local x,y=rng:NextNumber(),rng:NextNumber(); local s=rng:NextInteger(1,3)
@@ -1086,6 +1106,37 @@ end
 -- Layered board frame and square coordinates.
 local rim=box(stage,UDim2.fromOffset(592,592),UDim2.fromOffset(184,62),C(43,41,75),2); corner(rim,12); stroke(rim,C(105,98,150),.15)
 local board=box(stage,UDim2.fromOffset(576,576),UDim2.fromOffset(192,70),ink,3)
+-- Persistent central vortex: its palette and motion are driven by the selected track.
+local vortex=box(stage,UDim2.fromOffset(190,190),UDim2.fromOffset(385,263),ink,9)
+vortex.BackgroundTransparency=1
+local vortexRings={}
+for n=1,4 do
+ local diameter=42+n*34
+ local ring=box(vortex,UDim2.fromOffset(diameter,diameter),UDim2.fromOffset((190-diameter)/2,(190-diameter)/2),ink,9)
+ ring.BackgroundTransparency=1; corner(ring,100)
+ local outline=Instance.new("UIStroke"); outline.Color=n%2==0 and C(192,249,72) or C(155,99,255)
+ outline.Thickness=n==1 and 2.5 or 1.5; outline.Transparency=.52+n*.07; outline.Parent=ring
+ vortexRings[n]=ring
+end
+local vortexCore=box(vortex,UDim2.fromOffset(28,28),UDim2.fromOffset(81,81),C(192,249,72),10)
+vortexCore.BackgroundTransparency=.72; corner(vortexCore,20)
+local vortexSpokes={}
+for n=1,16 do
+ local spoke=box(vortex,UDim2.fromOffset(3,n%2==0 and 22 or 14),UDim2.fromOffset(93,9),n%2==0 and C(192,249,72) or C(155,99,255),10)
+ spoke.BackgroundTransparency=.55; corner(spoke,3); spoke.AnchorPoint=Vector2.new(.5,.5)
+ spoke.Position=UDim2.fromOffset(95,95); spoke.Rotation=(n-1)*22.5
+ vortexSpokes[n]=spoke
+end
+local function updateVortex()
+ local t=tracks[activeTrack]; if not t then return end
+ for n,ring in ipairs(vortexRings) do
+  local outline=ring:FindFirstChildOfClass("UIStroke")
+  if outline then outline.Color=n%2==0 and t.a or t.b end
+ end
+ vortexCore.BackgroundColor3=t.a
+ for n,spoke in ipairs(vortexSpokes) do spoke.BackgroundColor3=n%2==0 and t.a or t.b end
+end
+updateVortex()
 local tiles={}; local pieces={}; local rendered={}
 for i=1,64 do
  local x,y=pos(i); local tile=box(board,UDim2.fromOffset(72,72),UDim2.fromOffset(x,y),ink,3); tiles[i]=tile
@@ -1523,6 +1574,7 @@ end
 local function selectTrack(n,save)
  if not tracks[n] then return end
  activeTrack=n
+ if updateVortex then updateVortex() end
  if refreshTrackLabels then refreshTrackLabels() end
  sound:Stop(); sound.SoundId=""
  if tracks[n].id&gt;0 then sound.SoundId="rbxassetid://"..tracks[n].id end
@@ -1750,28 +1802,37 @@ showRanks=function()
  end
 end
 showDaily=function()
- local p=popup("DAILY REWARDS","Daily login gives 25 coins. Goals reset at midnight UTC.")
+ local streak=math.clamp(tonumber(profile.streak) or 1,1,7)
+ local rewards={25,35,45,55,70,90,120}
+ local reward=rewards[streak] or 25
+ local p=popup("DAILY REWARDS","Login streak rewards + daily chess objectives / reset at midnight UTC.")
+ local login=box(p,UDim2.fromOffset(820,86),UDim2.fromOffset(30,105),C(44,37,75),23); corner(login,14); stroke(login,C(155,99,255),.35)
+ txt(login,"DAY "..streak.." / 7 STREAK",16,7,310,30,20,lime,24,Enum.Font.GothamBlack)
+ txt(login,"Daily login reward  ·  "..reward.." coins",16,39,400,28,15,white,24)
+ button(login,profile.loginClaimed and "CLAIMED ✓" or "CLAIM "..reward.." COINS",620,19,180,48,function()
+  if not profile.loginClaimed and request("claimDaily") then render(); showDaily() end
+ end,profile.loginClaimed and C(55,61,68) or C(75,105,48),24)
  local data=profile.daily
  for n,g in ipairs({{"games","Complete a game",1,20},{"captures","Capture pieces",3,15},
   {"checks","Give checks",2,15},{"wins","Win a game",1,25}}) do
   local count=data[g[1]] or 0
   card(p,g[2],math.min(count,g[3]).." / "..g[3].."  ·  "..g[4].." coins"..(data.claimed[g[1]] and "  ·  Claimed" or ""),
-   30+((n-1)%2)*420,115+math.floor((n-1)/2)*120,400,105,C(49+n*6,43,88),function() end)
+   30+((n-1)%2)*420,207+math.floor((n-1)/2)*105,400,92,C(49+n*6,43,88),function() end)
  end
- txt(p,"Ranked games count toward goals. Completed bot games count up to three times daily.",30,390,820,65,18,muted,23)
- button(p,"Open phonk player",30,480,250,55,musicMenu,panel,23)
+ txt(p,"Ranked games count toward goals. Completed bot games count up to three times daily. Quest rewards are credited automatically.",30,425,820,48,15,muted,23)
+ button(p,"Open phonk player",30,495,250,48,musicMenu,panel,23)
 end
 
 local rail=box(stage,UDim2.fromOffset(166,710),UDim2.fromOffset(8,5),ink,3); rail.BackgroundTransparency=1
 txt(rail,"VESPER",8,6,155,43,30,lime,4,Enum.Font.GothamBlack)
 txt(rail,"CHESS",8,42,155,34,25,white,4,Enum.Font.GothamBlack)
-local nav={{"Music",musicMenu},{"Inventory",showInventory},{"Shop",showShop},{"Ranks",showRanks},{"Tutorial",showGuide},{"Settings",settingsMenu}}
-for n,item in ipairs(nav) do button(rail,item[1],4,100+(n-1)*60,154,49,item[2],n==1 and C(72,42,112) or panel,4) end
+local nav={{"Music",musicMenu},{"Daily rewards",showDaily},{"Inventory",showInventory},{"Shop",showShop},{"Ranks",showRanks},{"Tutorial",showGuide},{"Settings",settingsMenu}}
+for n,item in ipairs(nav) do button(rail,item[1],4,92+(n-1)*53,154,43,item[2],n==1 and C(72,42,112) or panel,4) end
 -- Position evaluation is independent of the cinematic score.
 local evalTrack=box(stage,UDim2.fromOffset(10,576),UDim2.fromOffset(174,70),C(42,38,61),9)
 corner(evalTrack,5); stroke(evalTrack,edge,.1)
 local evalWhite=box(evalTrack,UDim2.fromScale(1,.5),UDim2.fromScale(0,.5),C(232,239,215),10); corner(evalWhite,5)
-local evalPanel=box(rail,UDim2.fromOffset(154,105),UDim2.fromOffset(4,469),panel,4); corner(evalPanel,12); stroke(evalPanel,edge,.3)
+local evalPanel=box(rail,UDim2.fromOffset(154,105),UDim2.fromOffset(4,472),panel,4); corner(evalPanel,12); stroke(evalPanel,edge,.3)
 txt(evalPanel,"POSITION AURA",9,2,140,24,14,lime,5)
 local evalText=txt(evalPanel,"0.00",9,27,140,28,20,white,5)
 local evalSide=txt(evalPanel,"Equal position",9,54,140,20,12,muted,5)
@@ -1799,6 +1860,12 @@ local function updateAnalysis()
  evalText.Text=math.abs(score)&gt;=9000 and (score&gt;0 and "+M" or "−M") or string.format("%+.2f",score/100)
  evalSide.Text=math.abs(score)&lt;35 and "Equal position" or (score&gt;0 and "White advantage" or "Black advantage")
  evalText.TextColor3=score&gt;=0 and white or pink
+ local strength=math.clamp((math.abs(score)-90)/950,0,1)
+ local neutralA=C(29,21,53); local neutralB=C(8,13,27)
+ local leadA=score&gt;90 and C(24,89,116) or score&lt; -90 and C(91,35,102) or neutralA
+ local leadB=score&gt;90 and C(8,31,52) or score&lt; -90 and C(35,10,38) or neutralB
+ local a=neutralA:Lerp(leadA,strength); local z=neutralB:Lerp(leadB,strength)
+ bg.BackgroundColor3=a; bgGradient.Color=ColorSequence.new(a,z)
 end
 
 local rating=txt(rail,"",8,575,150,70,19,lime,4)
@@ -1918,7 +1985,14 @@ task.spawn(function()
 end)
 if audioId&gt;0 then setMusic(true) end
 Run.RenderStepped:Connect(function()
- local t=os.clock()*trackBpm()/60*math.pi*2*sound.PlaybackSpeed
+ local clockNow=os.clock()
+ if vortexRings then
+  for n,ring in ipairs(vortexRings) do ring.Rotation=(n%2==0 and -1 or 1)*clockNow*(8+n*3) end
+  for n,spoke in ipairs(vortexSpokes) do spoke.Rotation=(n-1)*22.5+clockNow*(n%2==0 and -12 or 12) end
+  vortexCore.Size=UDim2.fromOffset(24+math.sin(clockNow*2.4)*5,24+math.sin(clockNow*2.4)*5)
+  vortexCore.Position=UDim2.fromOffset((190-vortexCore.Size.X.Offset)/2,(190-vortexCore.Size.Y.Offset)/2)
+ end
+ local t=clockNow*trackBpm()/60*math.pi*2*sound.PlaybackSpeed
  for n,bar in ipairs(bars) do
   local h=5+math.floor((math.sin(t+n*.8)+1)*8*(1-math.abs(n-6)/17))
   bar.Size=UDim2.fromOffset(4,h); bar.Position=UDim2.fromOffset(424+(n-1)*7,24-h/2)
