@@ -426,7 +426,16 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    for _,entry in ipairs(page) do
     local uid=tonumber(entry.key); local name=tostring(uid)
     if uid then local good,n=pcall(function() return Players:GetNameFromUserIdAsync(uid) end); if good then name=n end end
-    rows[#rows+1]={name=name,elo=entry.value}
+    local title=""
+     if uid then
+      local good,data=pcall(function() return collection:GetAsync("u"..uid) end)
+      if good and type(data)=="table" then
+       local names={[1]="Rookie",[2]="Regular",[3]="Veteran",[4]="Winner",[5]="Rising Star",[6]="Champion",[7]="On Fire",[8]="Unstoppable"}
+       local id=tonumber(data.activeTitle) or 0
+       if type(data.achievements)=="table" and data.achievements[tostring(id)]==true then title=names[id] or "" end
+      end
+     end
+     rows[#rows+1]={name=name,elo=entry.value,title=title}
    end
    rankCache={at=os.clock(),rows=rows}
   end
@@ -574,7 +583,11 @@ local function start(a,b,c,rated)
   positions={},plies=0}
  m.positions[boardKey(board,1,rights,nil)]=1
  matches[a]=m; matches[b]=m; waiting[a]=nil; waiting[b]=nil; localQueue[a]=nil; localQueue[b]=nil
- send(a,"start",1,c.base,loadProfile(a).elo); send(b,"start",-1,c.base,loadProfile(b).elo)
+ local pa,pb=loadProfile(a),loadProfile(b)
+ local titleNames={[1]="Rookie",[2]="Regular",[3]="Veteran",[4]="Winner",[5]="Rising Star",[6]="Champion",[7]="On Fire",[8]="Unstoppable"}
+ local function equipped(q) return titleNames[q.activeTitle or 0] or "" end
+ send(a,"start",1,c.base,pa.elo,b.DisplayName,equipped(pb),a.DisplayName,equipped(pa))
+ send(b,"start",-1,c.base,pb.elo,a.DisplayName,equipped(pa),b.DisplayName,equipped(pb))
 end
 local function removeTicket(p)
  local w=waiting[p]; waiting[p]=nil; localQueue[p]=nil
@@ -1913,7 +1926,8 @@ showRanks=function()
  end
  for n,row in ipairs(rows) do
   local x=30+math.floor((n-1)/10)*420; local y=151+((n-1)%10)*44
-  txt(p,string.format("%02d   %s   ·   %d",n,row.name,row.elo),x,y,395,40,17,white,23)
+  local suffix=type(row.title)=="string" and row.title~="" and ("  ·  "..row.title) or ""
+   txt(p,string.format("%02d   %s%s   ·   %d",n,row.name,suffix,row.elo),x,y,395,40,15,white,23)
  end
 end
 showDaily=function()
@@ -2037,8 +2051,10 @@ button(homePanel,"Training room",0,580,310,54,showGuide,panel,4)
 local hud=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); hud.BackgroundTransparency=1
 txt(hud,"MATCH",8,5,300,45,28,lime,4,Enum.Font.GothamBlack)
 local turn=txt(hud,"",8,53,300,42,19,white,4)
-local clockText=txt(hud,"",8,99,300,45,23,cyan,4)
-local moves=txt(hud,"",8,160,295,350,16,muted,4,Enum.Font.GothamMedium); moves.TextYAlignment=Enum.TextYAlignment.Top
+local clockText=txt(hud,"",8,99,300,42,23,cyan,4)
+local whitePlayerLabel=txt(hud,"WHITE  ·  "..player.DisplayName,8,143,300,22,12,cyan,4,Enum.Font.GothamBold)
+local blackPlayerLabel=txt(hud,"BLACK",8,166,300,22,12,pink,4,Enum.Font.GothamBold)
+local moves=txt(hud,"",8,198,295,312,16,muted,4,Enum.Font.GothamMedium); moves.TextYAlignment=Enum.TextYAlignment.Top
 button(hud,"New game",0,535,145,48,function()
  local p=popup("NEW GAME","Leave the current game and return to the main menu?")
  button(p,"Return to menu",30,125,250,55,function() reset("home") end,C(75,101,46),23)
@@ -2059,6 +2075,8 @@ updateHUD=function()
  rating.Text="RATING\n"..tostring(profile.elo or 1200).." ELO"
  turn.Text=(side==1 and "White" or "Black").." to move"..(check(b,side) and "  •  Check" or "")
  clockText.Text=mode=="online" and (clock(clocks[1]).."  /  "..clock(clocks[2])) or (mode=="bot" and ("Bot  /  "..botRatings[level].." Elo") or "Local match")
+ whitePlayerLabel.Text="WHITE  ·  "..(matchWhiteName or player.DisplayName)..(matchWhiteTitle and matchWhiteTitle~="" and ("  ["..matchWhiteTitle.."]") or "")
+ blackPlayerLabel.Text="BLACK  ·  "..(matchBlackName or (mode=="bot" and "Vesper Bot" or "—"))..(matchBlackTitle and matchBlackTitle~="" and ("  ["..matchBlackTitle.."]") or "")
  local lines={"MOVE HISTORY",""}
  for n,h in ipairs(history) do
   local row=math.floor((n-1)/2)+1
@@ -2068,13 +2086,15 @@ updateHUD=function()
  local first=math.max(1,#lines-15); moves.Text=table.concat(lines,"\n",first,#lines)
 end
 render=function() paint(); if updateHUD then updateHUD() end; updateAnalysis() end
-local function onRemote(kind,a,z,promo)
+local function onRemote(kind,a,z,promo,opponentName,opponentTitle,selfName,selfTitle)
  if kind=="invite" then
   local p=popup("CHESS CHALLENGE",tostring(a).." invited you to an unrated game")
   button(p,"Accept",30,125,230,58,function() closeModal(); remote:FireServer("accept") end,C(65,98,44),23)
   button(p,"Decline",280,125,230,58,function() closeModal(); remote:FireServer("decline") end,panel,23)
  elseif kind=="start" then
   closeModal(); searching=false; mode="online"; onlineColor=a; flip=a==-1; side=1; b=start(); rights=newRights(); ep=nil
+   if a==1 then matchWhiteName=selfName or player.DisplayName; matchWhiteTitle=selfTitle or ""; matchBlackName=opponentName or "Opponent"; matchBlackTitle=opponentTitle or ""
+   else matchWhiteName=opponentName or "Opponent"; matchWhiteTitle=opponentTitle or ""; matchBlackName=selfName or player.DisplayName; matchBlackTitle=selfTitle or "" end
   cinemaReset(); selected=nil; last=nil; history={}; gameFinished=false; clocks={z,z}; render()
  elseif kind=="move" and mode=="online" then
   for _,m in ipairs(legal(b,side,rights,ep)) do if m.a==a and m.z==z then
