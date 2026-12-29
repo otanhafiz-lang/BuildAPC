@@ -375,6 +375,7 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
  end
  return q,actionResult
 end
+local Players=game:GetService("Players")
 local Marketplace=game:GetService("MarketplaceService")
 local function findCoinProduct(productId)
  for _,product in ipairs(coinProducts) do
@@ -420,7 +421,6 @@ game:BindToClose(function()
  while pending&gt;0 and os.clock()&lt;deadline do task.wait(.1) end
 end)
 
-local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local RunService=game:GetService("RunService")
 local Http=game:GetService("HttpService")
@@ -1765,16 +1765,25 @@ showInventory=function()
  txt(p,string.format("%02d  /  %02d ITEMS UNLOCKED",count,#itemNames),30,535,440,30,15,cyan,23,Enum.Font.GothamBlack)
  button(p,"OPEN STYLE SHOP",590,528,265,52,showShop,C(72,48,112),23)
 end
+local function promptDeveloperProduct(productId)
+ if type(productId)~="number" or productId<=0 then
+  warn("Vesper Market: invalid developer product ID",productId)
+  return
+ end
+ local ok,err=pcall(function()
+  game:GetService("MarketplaceService"):PromptProductPurchase(player,productId)
+ end)
+ if not ok then warn("Vesper Market: could not open Roblox purchase prompt:",err) end
+end
 local function showSupport()
  local p=popup("VESPER MARKET","Coins and optional creator support")
- local Marketplace=game:GetService("MarketplaceService")
  txt(p,"COIN PACKS",30,105,400,30,18,lime,23)
  for n,product in ipairs(coinProducts) do
   local col=(n-1)%3; local row=math.floor((n-1)/3)
   local x=30+col*277; local y=142+row*72
   local label=product.name.."\n"..product.price.." ROBUX"
   button(p,label,x,y,255,64,function()
-   if product.id&gt;0 then Marketplace:PromptProductPurchase(player,product.id) end
+   promptDeveloperProduct(product.id)
   end,C(48,43,72),23)
  end
  txt(p,"CREATOR SUPPORT  /  NO GAMEPLAY ADVANTAGE",30,300,810,30,16,cyan,23)
@@ -1783,7 +1792,7 @@ local function showSupport()
   local x=30+col*277; local y=337+row*72
   local label=product.name.."\n"..product.price.." ROBUX"
   button(p,label,x,y,255,64,function()
-   if product.id&gt;0 then Marketplace:PromptProductPurchase(player,product.id) end
+   promptDeveloperProduct(product.id)
   end,C(58,45,78),23)
  end
  txt(p,"Coin packs are credited by the server after Roblox confirms payment. Support purchases grant no gameplay advantage.",30,490,820,48,13,muted,23)
