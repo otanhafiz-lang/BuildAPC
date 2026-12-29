@@ -208,6 +208,9 @@ local saving={}
 local saveStatus=Instance.new("RemoteEvent")
 saveStatus.Name="VesperSaveStatus"
 saveStatus.Parent=game:GetService("ReplicatedStorage")
+local coinsGranted=Instance.new("RemoteEvent")
+coinsGranted.Name="VesperCoinsGranted"
+coinsGranted.Parent=game:GetService("ReplicatedStorage")
 local function reportSave(p,state)
  if p and p.Parent==Players then saveStatus:FireClient(p,state,os.time()) end
 end
@@ -391,8 +394,11 @@ end
 Marketplace.ProcessReceipt=function(receipt)
  local product=findCoinProduct(receipt.ProductId)
  if product then
-  local player=Players:GetPlayerByUserId(receipt.PlayerId)
-  if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
+  local buyer=Players:GetPlayerByUserId(receipt.PlayerId)
+  if not buyer then return Enum.ProductPurchaseDecision.NotProcessedYet end
+  -- Do not let an autosave overwrite the receipt update (or vice versa).
+  while saving[buyer] do task.wait(.1) end
+  saving[buyer]=true
   local ok,updated=pcall(function()
    return collection:UpdateAsync("u"..receipt.PlayerId,function(data)
     data=data or freshProfile()
@@ -403,8 +409,16 @@ Marketplace.ProcessReceipt=function(receipt)
     return data
    end)
   end)
-  if not ok or type(updated)~="table" then return Enum.ProductPurchaseDecision.NotProcessedYet end
-  profiles[player]=updated
+  if ok and type(updated)=="table" then
+   -- Keep the live server profile in sync with the authoritative saved balance.
+   profiles[buyer]=updated
+  end
+  saving[buyer]=nil
+  if not ok or type(updated)~="table" then
+   warn("Vesper receipt was not saved; Roblox will retry:",receipt.PurchaseId,updated)
+   return Enum.ProductPurchaseDecision.NotProcessedYet
+  end
+  coinsGranted:FireClient(buyer,updated.coins or 0,product.coins)
   return Enum.ProductPurchaseDecision.PurchaseGranted
  elseif isSupportProduct(receipt.ProductId) then
   return Enum.ProductPurchaseDecision.PurchaseGranted
@@ -1051,13 +1065,18 @@ local function request(action,...)
  warn("VesperProfile request failed:",action,v)
  return false,"REQUEST_FAILED"
 end
-game:GetService("MarketplaceService").PromptProductPurchaseFinished:Connect(function(userId, productId, purchased)
- if userId==player.UserId and purchased then
-  playPurchaseSound()
-  task.wait(1)
-  if request("load") then render() end
- end
-end)
+local coinsGrantedRemote=RS:WaitForChild("VesperCoinsGranted",30)
+if coinsGrantedRemote then
+ coinsGrantedRemote.OnClientEvent:Connect(function()
+  -- Refresh only after the server confirms the receipt has been persisted.
+  if request("load") then
+   playPurchaseSound()
+   render()
+   local notice=popup("COINS ADDED","Your Robux purchase was confirmed and your coins are now in your wallet.")
+   button(notice,"CONTINUE",345,390,210,52,closeModal,C(72,48,112),23)
+  end
+ end)
+end
 local tracks={
 {name="Vesper Original",bpm=140,a=C(192,249,72),b=C(155,99,255),id=100858281238339},
 {name="Neon Gambit",bpm=142,a=C(99,230,255),b=C(185,90,255),id=108607548201778},
