@@ -709,10 +709,17 @@ end
 local function button(p,t,x,y,w,h,fn,col,z)
  local b=Instance.new("TextButton"); b.AutoLocalize=true; b.AutoButtonColor=false; b.Text=t; b.Font=Enum.Font.GothamBold; b.TextSize=17
  b.TextColor3=white; b.BackgroundColor3=col or panel; b.BorderSizePixel=0; b.Position=UDim2.fromOffset(x,y); b.Size=UDim2.fromOffset(w,h)
- b.ZIndex=z or 3; b.Parent=p; corner(b,12); stroke(b,edge,.45)
+ b.ZIndex=z or 3; b.Parent=p; corner(b,13); stroke(b,edge,.34)
  local base=col or panel
- b.MouseEnter:Connect(function() anim(b,.14,{BackgroundColor3=base:Lerp(white,.13)}) end)
- b.MouseLeave:Connect(function() anim(b,.18,{BackgroundColor3=base}) end)
+ local scale=Instance.new("UIScale"); scale.Scale=1; scale.Parent=b
+ b.MouseEnter:Connect(function()
+  anim(b,.14,{BackgroundColor3=base:Lerp(white,.16)})
+  anim(scale,.14,{Scale=1.025})
+ end)
+ b.MouseLeave:Connect(function()
+  anim(b,.18,{BackgroundColor3=base})
+  anim(scale,.18,{Scale=1})
+ end)
  b.Activated:Connect(fn); registerTranslatable(b); return b
 end
 -- PHONK LOADSCREEN v1: a short branded startup sequence, never an infinite wait.
@@ -1131,23 +1138,30 @@ end
 local function closeModal() if modal then modal:Destroy(); modal=nil end end
 local function popup(name,subtitle)
  closeModal()
- local shade=box(stage,UDim2.fromScale(1,1),UDim2.new(),ink,20); shade.BackgroundTransparency=.28; modal=shade
- local p=box(shade,UDim2.fromOffset(900,630),UDim2.fromOffset(100,45),panel,21); corner(p,22); stroke(p,edge,0)
+ local shade=box(stage,UDim2.fromScale(1,1),UDim2.new(),ink,20); shade.BackgroundTransparency=1; modal=shade
+ local p=box(shade,UDim2.fromOffset(900,630),UDim2.fromOffset(100,68),panel,21); corner(p,24); stroke(p,C(170,145,255),.38)
  p:SetAttribute("Popup",true)
- gradient(p,C(38,30,65),C(17,21,39),32)
+ gradient(p,C(34,25,62),C(12,17,34),28)
+ local topGlow=box(p,UDim2.new(1,-48,0,3),UDim2.fromOffset(24,0),lime,22); corner(topGlow,3)
  txt(p,name,28,18,720,48,32,lime,22,Enum.Font.GothamBlack)
  txt(p,subtitle or "",30,67,730,27,15,muted,22)
+ local scale=Instance.new("UIScale"); scale.Scale=.94; scale.Parent=p
  button(p,"×",830,21,44,43,closeModal,C(57,49,82),24)
+ anim(shade,.22,{BackgroundTransparency=.3})
+ anim(p,.28,{Position=UDim2.fromOffset(100,45)})
+ anim(scale,.28,{Scale=1})
  return p
 end
 local function card(p,title,sub,x,y,w,h,col,fn,icon)
  local z=p:GetAttribute("Popup") and 23 or 4
- local c=button(p,"",x,y,w,h,fn,col,z); corner(c,15)
- gradient(c,col,col:Lerp(ink,.38),30)
- txt(c,title,15,10,icon and w-95 or w-30,34,22,white,z+1,Enum.Font.GothamBlack)
- txt(c,sub,16,45,icon and w-95 or w-32,h-49,14,C(225,225,243),z+1,Enum.Font.GothamMedium)
+ local c=button(p,"",x,y,w,h,fn,col,z); corner(c,17); c.ClipsDescendants=true
+ gradient(c,col:Lerp(C(25,20,48),.12),col:Lerp(ink,.62),24)
+ stroke(c,col:Lerp(white,.28),.42)
+ local accent=box(c,UDim2.fromOffset(4,h-24),UDim2.fromOffset(0,12),col:Lerp(white,.28),z+1); corner(accent,3)
+ txt(c,title,17,10,icon and w-105 or w-34,34,21,white,z+1,Enum.Font.GothamBlack)
+ txt(c,sub,18,46,icon and w-105 or w-36,h-54,14,C(230,229,246),z+1,Enum.Font.GothamMedium)
  if icon then
-  local art=box(c,UDim2.fromOffset(65,65),UDim2.fromOffset(w-77,8),col:Lerp(white,.15),z+1); corner(art,50)
+  local art=box(c,UDim2.fromOffset(65,65),UDim2.fromOffset(w-80,8),col:Lerp(white,.15),z+1); corner(art,50)
   drawPiece(art,icon)
  end
  return c
@@ -1690,15 +1704,20 @@ local function itemColor(n)
  return ({C(54,92,124),C(98,55,133),C(47,111,84),C(53,91,150),C(137,55,100),C(90,113,44)})[(n-1)%6+1]
 end
 showInventory=function()
- local p=popup("COLLECTION","Equip cosmetic rewards earned with coins")
+ local p=popup("YOUR COLLECTION","Your unlocked styles — select any item to equip it")
  local count=0
  for n,name in ipairs(itemNames) do if owned(n) then
-  count+=1; local x=30+((count-1)%3)*277; local y=110+math.floor((count-1)/3)*110
-  button(p,name.."\n"..(equipped(n) and "Equipped" or "Equip"),x,y,255,92,function()
-   if request("equip",n) then render(); showInventory() end
-  end,itemColor(n),23)
+  count+=1
+  local x=30+((count-1)%3)*285; local y=126+math.floor((count-1)/3)*124
+  local status=equipped(n) and "✓  EQUIPPED  ·  ACTIVE" or "OWNED  ·  CLICK TO EQUIP"
+  card(p,name,status,x,y,255,106,itemColor(n),function()
+   if not equipped(n) and request("equip",n) then
+    render(); showInventory()
+   end
+  end)
  end end
- button(p,"Style shop",30,565,220,44,showShop,panel,23)
+ txt(p,string.format("%02d  /  %02d ITEMS UNLOCKED",count,#itemNames),30,535,440,30,15,cyan,23,Enum.Font.GothamBlack)
+ button(p,"OPEN STYLE SHOP",590,528,265,52,showShop,C(72,48,112),23)
 end
 local function showSupport()
  local p=popup("VESPER MARKET","Coins and optional creator support")
@@ -1726,26 +1745,30 @@ local function showSupport()
 end
 local shopPage=1
 showShop=function()
- local p=popup("STYLE SHOP","Coins are earned in play")
- txt(p,profile.coins.." COINS",30,105,400,40,25,lime,23)
- button(p,"Spin  /  60 coins",475,105,190,45,function()
+ local p=popup("VESPER STYLE LAB","Build your look with boards, trails, bursts and entrances")
+ local wallet=box(p,UDim2.fromOffset(265,66),UDim2.fromOffset(30,105),C(42,35,75),23); corner(wallet,15); stroke(wallet,C(165,145,255),.48)
+ gradient(wallet,C(64,48,105),C(31,29,58),0)
+ txt(wallet,"YOUR COINS",15,7,125,22,12,muted,24,Enum.Font.GothamBlack)
+ txt(wallet,tostring(profile.coins),15,27,210,31,25,lime,24,Enum.Font.GothamBlack)
+ button(p,"Spin  /  60 coins",475,112,190,48,function()
   if request("spin") then render(); showShop() end
  end,C(67,100,43),23)
- button(p,"Support",680,105,170,45,showSupport,panel,23)
- if profile.lastRoll then
-  txt(p,"Last spin  /  "..(itemNames[profile.lastRoll] or "")..(profile.lastDuplicate and "  (+20 coins duplicate)" or ""),30,150,810,34,16,cyan,23)
- end
+ button(p,"SUPPORT",680,112,170,48,showSupport,C(54,43,82),23)
+ txt(p,"FEATURED COSMETICS",30,184,520,28,16,cyan,23,Enum.Font.GothamBlack)
  for j=1,6 do
-  local n=(shopPage-1)*6+j; local x=30+((j-1)%3)*277; local y=192+math.floor((j-1)/3)*95
+  local n=(shopPage-1)*6+j; local x=30+((j-1)%3)*285; local y=220+math.floor((j-1)/3)*116
   local cost=100+math.floor((n-1)/3)*25
-  button(p,itemNames[n].."\n"..(owned(n) and "Owned" or cost.." coins"),x,y,255,80,function()
-   if owned(n) then showInventory() elseif request("buy",n) then render(); showShop() end
-  end,itemColor(n),23)
+  local status=owned(n) and (equipped(n) and "✓  EQUIPPED" or "OWNED  ·  OPEN COLLECTION") or ("UNLOCK  ·  "..cost.." COINS")
+  card(p,itemNames[n],status,x,y,255,100,itemColor(n),function()
+   if owned(n) then showInventory()
+   elseif request("buy",n) then
+    render(); showShop()
+   end
+  end)
  end
- button(p,"‹ Page 1",30,390,150,42,function() shopPage=1; showShop() end,panel,23)
- button(p,"Page 2 ›",190,390,150,42,function() shopPage=2; showShop() end,panel,23)
- txt(p,"SPIN ODDS  /  Board: 22%, 18%  /  Trail: 16%, 14%  /  Burst: 12%, 9%  /  Entrance: 6%, 3%",30,448,830,72,16,muted,23)
- txt(p,"Each spin costs 60 earned coins. Duplicate rewards return 20 coins.",30,525,820,45,16,muted,23)
+ button(p,"‹  PREVIOUS",30,465,175,43,function() shopPage=1; showShop() end,panel,23)
+ button(p,"NEXT  ›",220,465,175,43,function() shopPage=2; showShop() end,panel,23)
+ txt(p,"Choose an item to unlock it directly. Your collection is always available from the sidebar.",30,525,820,40,14,muted,23)
 end
 showRanks=function()
  local p=popup("RANKED LEADERBOARD","Top 20 players by ranked Elo")
