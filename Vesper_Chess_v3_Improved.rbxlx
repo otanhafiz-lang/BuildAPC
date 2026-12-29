@@ -1,0 +1,1817 @@
+<?xml version='1.0' encoding='utf-8'?>
+<roblox version="4">
+ <External>null</External>
+ <External>nil</External>
+ <Item class="ServerScriptService">
+  <Properties>
+   <string name="Name">ServerScriptService</string>
+  </Properties>
+  <Item class="Script">
+   <Properties>
+    <string name="Name">Bootstrap</string>
+    <ProtectedString name="Source">game:GetService("Players").CharacterAutoLoads=false</ProtectedString>
+   </Properties>
+  </Item>
+  <Item class="ModuleScript">
+   <Properties>
+    <string name="Name">ChessRules</string>
+    <ProtectedString name="Source">-- Positive pieces are White. Types are pawn, knight, bishop, rook, queen, king.
+local initial={4,2,3,5,6,3,2,4,1,1,1,1,1,1,1,1}
+local function copy(b)
+ local n={}; for i=1,64 do n[i]=b[i] or 0 end; return n
+end
+local function start()
+ local b={}; for i=1,64 do b[i]=0 end
+ for i=1,16 do b[i]=initial[i]; b[65-i]=-initial[i] end
+ -- Black back rank must retain the same file order.
+ for f=1,8 do b[56+f]=-initial[f]; b[48+f]=-1 end
+ return b
+end
+local function sign(x) return x&gt;0 and 1 or x&lt;0 and -1 or 0 end
+local function kingRight(s) return s==1 and -10 or -20 end
+local function xy(i) return (i-1)%8+1,math.floor((i-1)/8)+1 end
+local function idx(x,y) if x&lt;1 or x&gt;8 or y&lt;1 or y&gt;8 then return nil end return (y-1)*8+x end
+local dirs={{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}}
+local knights={{1,2},{2,1},{-1,2},{-2,1},{1,-2},{2,-1},{-1,-2},{-2,-1}}
+local function attacked(b,i,side)
+ local x,y=xy(i)
+ for _,d in ipairs(knights) do
+  local j=idx(x+d[1],y+d[2]); if j and b[j]==side*2 then return true end
+ end
+ for k,d in ipairs(dirs) do
+  for n=1,7 do
+   local j=idx(x+d[1]*n,y+d[2]*n); if not j then break end
+   local v=b[j]; if v~=0 then
+    if sign(v)==side then
+     local a=math.abs(v)
+     if a==5 or (k&lt;=4 and a==4) or (k&gt;4 and a==3) or (n==1 and a==6)
+      or (n==1 and a==1 and k&gt;4 and y+d[2]==y+side*(-1)) then return true end
+    end
+    break
+   end
+  end
+ end
+ return false
+end
+local function check(b,s)
+ for i=1,64 do if b[i]==s*6 then return attacked(b,i,-s) end end
+ return true
+end
+local function apply(b,m)
+ local n=copy(b); local p=n[m.a]; n[m.a]=0; n[m.z]=p
+ if m.ep then n[m.z-sign(p)*8]=0 end
+ if m.rook then n[m.rook[2]]=n[m.rook[1]]; n[m.rook[1]]=0 end
+ local _,y=xy(m.z); if math.abs(p)==1 and (y==1 or y==8) then n[m.z]=sign(p)*(m.promo or 5) end
+ return n
+end
+local function pseudo(b,s,rights,ep)
+ local out={}
+ local function add(a,z,extra)
+  if not z or sign(b[z])==s or math.abs(b[z])==6 then return end
+  local m=extra or {}; m.a=a; m.z=z; table.insert(out,m)
+ end
+ for i=1,64 do
+  local p=b[i]; if sign(p)==s then
+   local x,y=xy(i); local kind=math.abs(p)
+   if kind==1 then
+    local j=idx(x,y+s)
+    if j and b[j]==0 then
+     add(i,j)
+     local jj=idx(x,y+2*s)
+     if y==(s==1 and 2 or 7) and jj and b[jj]==0 then add(i,jj,{double=true}) end
+    end
+    for _,dx in ipairs({-1,1}) do
+     local z=idx(x+dx,y+s)
+     if z and sign(b[z])==-s then add(i,z)
+     elseif z and z==ep and b[z]==0 and b[z-s*8]==-s then add(i,z,{ep=true}) end
+    end
+   elseif kind==2 then
+    for _,d in ipairs(knights) do add(i,idx(x+d[1],y+d[2])) end
+   else
+    for k,d in ipairs(dirs) do
+     if kind==6 or kind==5 or (kind==4 and k&lt;=4) or (kind==3 and k&gt;4) then
+      for n=1,(kind==6 and 1 or 7) do
+       local z=idx(x+d[1]*n,y+d[2]*n); if not z then break end
+       add(i,z); if b[z]~=0 then break end
+      end
+     end
+    end
+    local home=s==1 and 5 or 61
+    if kind==6 and i==home and rights[kingRight(s)] and not check(b,s) then
+     if b[i+1]==0 and b[i+2]==0 and b[i+3]==s*4 and rights[i+3] and not attacked(b,i+1,-s) and not attacked(b,i+2,-s) then
+      add(i,i+2,{rook={i+3,i+1}})
+     end
+     if b[i-1]==0 and b[i-2]==0 and b[i-3]==0 and b[i-4]==s*4 and rights[i-4] and not attacked(b,i-1,-s) and not attacked(b,i-2,-s) then
+      add(i,i-2,{rook={i-4,i-1}})
+     end
+    end
+   end
+  end
+ end
+ return out
+end
+local function legal(b,s,r,e)
+ local out={}; for _,m in ipairs(pseudo(b,s,r,e)) do if not check(apply(b,m),s) then table.insert(out,m) end end
+ return out
+end
+local function nextRights(r,m,p)
+ local n={}; for k,v in pairs(r) do n[k]=v end
+ if math.abs(p)==6 then n[kingRight(sign(p))]=false end
+ n[m.a]=false; n[m.z]=false
+ return n
+end
+local values={100,320,330,500,900,20000}
+local function evaluate(b,s)
+ local v=0
+ for i=1,64 do
+  local p=b[i]; if p~=0 then
+   local x,y=xy(i); local center=7-math.abs(x-4.5)-math.abs(y-4.5)
+   v+=sign(p)*(values[math.abs(p)]+center*(math.abs(p)==1 and 3 or 5))
+  end
+ end
+ return v*s
+end
+
+local aiLevel=2
+local function choose(b,s,r,e)
+ local moves=legal(b,s,r,e)
+ if #moves==0 then return nil end
+ local noise=({420,300,190,110,65,35,15,4})[aiLevel] or 110
+ local depth=aiLevel&gt;=3
+ local best,score=nil,-math.huge
+ for i,m in ipairs(moves) do
+  local n=apply(b,m); local val=evaluate(n,s)
+  if depth then
+   local nr=nextRights(r,m,b[m.a]); local ne=m.double and (m.a+m.z)/2 or nil
+   local replies=legal(n,-s,nr,ne)
+   if #replies==0 then val=check(n,-s) and 100000 or 0
+   else
+    local worst=math.huge
+    for _,q in ipairs(replies) do worst=math.min(worst,evaluate(apply(n,q),s)) end
+    val=worst*.9+val*.1
+   end
+  end
+  val+= (math.random()*2-1)*noise
+  if val&gt;score then best=m; score=val end
+  if depth and i%12==0 and game:GetService("RunService"):IsClient() then task.wait() end
+ end
+ return best
+end
+
+return {start=start,legal=legal,apply=apply,check=check,nextRights=nextRights,rights=function() return {[-10]=true,[-20]=true,[1]=true,[8]=true,[57]=true,[64]=true} end}
+</ProtectedString>
+   </Properties>
+  </Item>
+  <Item class="Script">
+   <Properties>
+    <string name="Name">Matches</string>
+    <ProtectedString name="Source">local engine=require(script.Parent.ChessRules)
+local controls={
+ {id="1+0",base=60,inc=0,group="Bullet"},{id="1+1",base=60,inc=1,group="Bullet"},
+ {id="2+1",base=120,inc=1,group="Bullet"},{id="3+0",base=180,inc=0,group="Blitz"},
+ {id="3+2",base=180,inc=2,group="Blitz"},{id="4+1",base=240,inc=1,group="Blitz"},
+ {id="5+0",base=300,inc=0,group="Blitz"},{id="5+3",base=300,inc=3,group="Blitz"},
+ {id="10+0",base=600,inc=0,group="Rapid"},{id="10+5",base=600,inc=5,group="Rapid"},
+ {id="15+10",base=900,inc=10,group="Rapid"},{id="30+0",base=1800,inc=0,group="Classical"},
+}
+local function findControl(id)
+ for _,c in ipairs(controls) do if c.id==id then return c end end
+end
+local botRatings={400,700,1000,1300,1600,1900,2200,2500}
+-- Vesper Chess Developer Products (IDs supplied by the creator)
+local coinProducts={
+ {name="500 Coins",id=3754400553,coins=500,price=29},
+ {name="1,500 Coins",id=3754404241,coins=1500,price=79},
+ {name="5,000 Coins",id=3754404641,coins=5000,price=199},
+ {name="12,000 Coins",id=3754405559,coins=12000,price=399},
+ {name="30,000 Coins",id=3754406098,coins=30000,price=799},
+}
+local supportProducts={
+ {name="Small Support",id=3754408831,price=19},
+ {name="Medium Support",id=3754409526,price=49},
+ {name="Large Support",id=3754414049,price=99},
+ {name="Premium Support",id=3754415561,price=249},
+ {name="Legendary Support",id=3754416719,price=499},
+}
+
+-- Player collection, daily rewards and original-track favourites.
+local Players=game:GetService("Players")
+local DataStore=game:GetService("DataStoreService")
+local collection=DataStore:GetDataStore("VesperCollectionV3")
+local oldCollection=DataStore:GetDataStore("VesperCollectionV1")
+local oldRatings=DataStore:GetDataStore("VesperRatingsV1")
+local rankStore=DataStore:GetOrderedDataStore("VesperRankedV3")
+local rankCache=nil
+local profiles={}
+local loading={}
+local saving={}
+local saveStatus=Instance.new("RemoteEvent")
+saveStatus.Name="VesperSaveStatus"
+saveStatus.Parent=game:GetService("ReplicatedStorage")
+local function reportSave(p,state)
+ if p and p.Parent==Players then saveStatus:FireClient(p,state,os.time()) end
+end
+local function today() return os.date("!%Y-%m-%d") end
+local function dayGoals() return {games=0,captures=0,checks=0,wins=0,bots=0,claimed={}} end
+local function freshProfile()
+ return {coins=100,elo=1200,owned={1,4,7,10},board=1,trail=1,burst=1,entrance=1,
+  cinema=2,track=1,favorites={},favRewards={},day="",daily=dayGoals(),mastery={0,0,0,0,0,0}}
+end
+local function loadProfile(p)
+ if profiles[p] then return profiles[p] end
+ if loading[p] then repeat task.wait() until not loading[p]; return profiles[p] end
+ loading[p]=true
+ local q=freshProfile(); local key="u"..p.UserId
+ local ok,data=pcall(function() return collection:GetAsync(key) end)
+ if ok and type(data)=="table" then
+  for k,v in pairs(data) do if q[k]~=nil then q[k]=v end end
+ elseif ok and data==nil then
+  local a,old=pcall(function() return oldCollection:GetAsync(key) end)
+  if a and type(old)=="table" then
+   q.coins=old.coins or q.coins; q.mastery=old.mastery or q.mastery
+   q.board=old.board or 1; q.trail=old.trail or 1; q.burst=old.burst or 1; q.cinema=old.cinema or 2
+   for _,n in ipairs({q.board,3+q.trail,6+q.burst}) do if not table.find(q.owned,n) then table.insert(q.owned,n) end end
+  end
+  local b,elo=pcall(function() return oldRatings:GetAsync(key) end)
+  if b and type(elo)=="number" then q.elo=elo end
+ end
+ if q.day~=today() then
+  q.day=today(); q.daily=dayGoals(); q.coins+=25; q.loginBonus=25
+ end
+ profiles[p]=q; loading[p]=nil
+ return q
+end
+local function deepCopy(value,seen)
+ if type(value)~="table" then return value end
+ seen=seen or {}; if seen[value] then return seen[value] end
+ local copy={}; seen[value]=copy
+ for k,v in pairs(value) do copy[deepCopy(k,seen)]=deepCopy(v,seen) end
+ return copy
+end
+local function saveProfile(p)
+ local q=profiles[p]; if not q then return false end
+ -- Serialize writes per player so a periodic save cannot race a leave/game save.
+ while saving[p] do task.wait(.1); if not profiles[p] then return false end end
+ saving[p]=true
+ reportSave(p,"Saving")
+ local snapshot=deepCopy(profiles[p]); snapshot.loginBonus=nil
+ local success=false
+ for attempt=1,3 do
+  local ok,result=pcall(function()
+   return collection:UpdateAsync("u"..p.UserId,function(old)
+    -- The current in-memory profile is authoritative for fields managed by this game.
+    return snapshot
+   end)
+  end)
+  if ok and type(result)=="table" then success=true; break end
+  if attempt&lt;3 then
+   reportSave(p,"Save failed — retrying")
+   task.wait(attempt*2)
+  end
+ end
+ saving[p]=nil
+ reportSave(p,success and "Saved" or "Save failed")
+ return success
+end
+local goals={{key="games",target=1,reward=20},{key="captures",target=3,reward=15},
+ {key="checks",target=2,reward=15},{key="wins",target=1,reward=25}}
+local function refreshDay(q)
+ if q.day~=today() then q.day=today(); q.daily=dayGoals(); q.coins+=25; q.loginBonus=25 end
+end
+local function recordGame(p,stats)
+ local q=loadProfile(p); refreshDay(q)
+ q.daily.games+=1; q.daily.captures+=stats.captures or 0; q.daily.checks+=stats.checks or 0
+ if stats.win then q.daily.wins+=1 end
+ q.coins+=stats.ranked and (stats.win and 35 or 20) or 5
+ for _,g in ipairs(goals) do
+  if q.daily[g.key]&gt;=g.target and not q.daily.claimed[g.key] then
+   q.daily.claimed[g.key]=true; q.coins+=g.reward
+  end
+ end
+ saveProfile(p)
+end
+local catalogue={
+ {key="board",value=1},{key="board",value=2},{key="board",value=3},
+ {key="trail",value=1},{key="trail",value=2},{key="trail",value=3},
+ {key="burst",value=1},{key="burst",value=2},{key="burst",value=3},
+ {key="entrance",value=1},{key="entrance",value=2},{key="entrance",value=3},
+}
+local prizes={{2,22},{3,18},{5,16},{6,14},{8,12},{9,9},{11,6},{12,3}}
+local function owns(q,id) return table.find(q.owned,id)~=nil end
+local profileRemote=Instance.new("RemoteFunction")
+profileRemote.Name="VesperProfile"; profileRemote.Parent=game:GetService("ReplicatedStorage")
+profileRemote.OnServerInvoke=function(p,action,a,z)
+ local q=loadProfile(p); if not q then return nil end
+ refreshDay(q)
+ if action=="load" then
+  local result=table.clone(q); q.loginBonus=nil; saveProfile(p); return result
+ elseif action=="leaderboard" then
+  if rankCache and os.clock()-rankCache.at&lt;60 then return rankCache.rows end
+  local rows={}
+  local ok,page=pcall(function() return rankStore:GetSortedAsync(false,20):GetCurrentPage() end)
+  if ok then
+   for _,entry in ipairs(page) do
+    local uid=tonumber(entry.key); local name=tostring(uid)
+    if uid then local good,n=pcall(function() return Players:GetNameFromUserIdAsync(uid) end); if good then name=n end end
+    rows[#rows+1]={name=name,elo=entry.value}
+   end
+   rankCache={at=os.clock(),rows=rows}
+  end
+  return rows
+ elseif action=="favorite" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=19 then
+  local key=tostring(a); q.favorites[key]=not q.favorites[key] or nil
+  if q.favorites[key] and not q.favRewards[key] then q.favRewards[key]=true; q.coins+=15 end
+ elseif action=="track" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=19 then q.track=a
+ elseif action=="cinema" and type(a)=="number" and a%1==0 and a&gt;=0 and a&lt;=2 then q.cinema=a
+ elseif action=="equip" and catalogue[a] and owns(q,a) then
+  local item=catalogue[a]; q[item.key]=item.value
+ elseif action=="buy" and catalogue[a] and not owns(q,a) then
+  local cost=100+math.floor((a-1)/3)*25
+  if q.coins&gt;=cost then q.coins-=cost; table.insert(q.owned,a) end
+ elseif action=="spin" and q.coins&gt;=60 then
+  q.coins-=60; local roll=math.random(1,100); local sum=0; local id=2
+  for _,entry in ipairs(prizes) do sum+=entry[2]; if roll&lt;=sum then id=entry[1]; break end end
+  q.lastRoll=id
+  if owns(q,id) then q.coins+=20; q.lastDuplicate=true
+  else table.insert(q.owned,id); q.lastDuplicate=false end
+ elseif action=="finishBot" and type(a)=="table" and #a&gt;=8 and #a&lt;=300 and q.daily.bots&lt;3 then
+  local b=engine.start(); local r=engine.rights(); local ep=nil; local side=1
+  local valid=true; local captures,checks=0,0
+  for _,step in ipairs(a) do
+   if type(step)~="table" or type(step[1])~="number" or type(step[2])~="number"
+    or step[1]%1~=0 or step[2]%1~=0 or step[1]<1 or step[1]>64 or step[2]<1 or step[2]>64
+    or (step[3]~=nil and (type(step[3])~="number" or step[3]%1~=0 or not ({[2]=true,[3]=true,[4]=true,[5]=true})[step[3]])) then
+    valid=false; break
+   end
+   local chosen
+   for _,m in ipairs(engine.legal(b,side,r,ep)) do
+    if m.a==step[1] and m.z==step[2] then chosen=m; break end
+   end
+   if not chosen then valid=false; break end
+   local piece=b[chosen.a]
+   local _,targetRank=math.modf((chosen.z-1)/8)
+   local promotes=math.floor((chosen.z-1)/8)==(side==1 and 0 or 7) and math.abs(piece)==1
+   if promotes and step[3]==nil then valid=false; break end
+   chosen.promo=promotes and step[3] or 5
+   if b[chosen.z]~=0 or chosen.ep then captures+=1 end
+   b=engine.apply(b,chosen); r=engine.nextRights(r,chosen,piece)
+   ep=chosen.double and (chosen.a+chosen.z)/2 or nil; side=-side
+   if engine.check(b,side) then checks+=1 end
+  end
+  if valid and #engine.legal(b,side,r,ep)==0 then
+   q.daily.bots+=1; recordGame(p,{captures=captures,checks=checks,win=side==-1 and engine.check(b,side)})
+  end
+ end
+ saveProfile(p); return q
+end
+local Marketplace=game:GetService("MarketplaceService")
+local function findCoinProduct(productId)
+ for _,product in ipairs(coinProducts) do
+  if product.id&gt;0 and product.id==productId then return product end
+ end
+end
+local function isSupportProduct(productId)
+ for _,product in ipairs(supportProducts) do
+  if product.id&gt;0 and product.id==productId then return true end
+ end
+ return false
+end
+Marketplace.ProcessReceipt=function(receipt)
+ local product=findCoinProduct(receipt.ProductId)
+ if product then
+  local player=Players:GetPlayerByUserId(receipt.PlayerId)
+  if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
+  local ok,updated=pcall(function()
+   return collection:UpdateAsync("u"..receipt.PlayerId,function(data)
+    data=data or freshProfile()
+    data.processedReceipts=data.processedReceipts or {}
+    if data.processedReceipts[receipt.PurchaseId] then return data end
+    data.coins=(data.coins or 0)+product.coins
+    data.processedReceipts[receipt.PurchaseId]=true
+    return data
+   end)
+  end)
+  if not ok or type(updated)~="table" then return Enum.ProductPurchaseDecision.NotProcessedYet end
+  profiles[player]=updated
+  return Enum.ProductPurchaseDecision.PurchaseGranted
+ elseif isSupportProduct(receipt.ProductId) then
+  return Enum.ProductPurchaseDecision.PurchaseGranted
+ end
+ return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+game:BindToClose(function()
+ local pending=0
+ for p in pairs(profiles) do
+  pending+=1
+  task.spawn(function() saveProfile(p); pending-=1 end)
+ end
+ local deadline=os.clock()+25
+ while pending&gt;0 and os.clock()&lt;deadline do task.wait(.1) end
+end)
+
+local Players=game:GetService("Players")
+local RS=game:GetService("ReplicatedStorage")
+local RunService=game:GetService("RunService")
+local Http=game:GetService("HttpService")
+local Teleport=game:GetService("TeleportService")
+local memory=game:GetService("MemoryStoreService")
+local queues=memory:GetHashMap("VesperRankQueueV3")
+local rooms=memory:GetHashMap("VesperRankRoomsV3")
+local event=Instance.new("RemoteEvent"); event.Name="VesperMatch"; event.Parent=RS
+local matches,waiting,localQueue,invites,arrivals={},{},{},{},{}
+local studio=RunService:IsStudio()
+local function send(p,...) if p and p.Parent==Players then event:FireClient(p,...) end end
+local function boardKey(b,side,r,ep)
+ local parts={tostring(side),tostring(ep or 0)}
+ for i=1,64 do parts[#parts+1]=tostring(b[i]) end
+ for _,i in ipairs({-10,-20,1,8,57,64}) do parts[#parts+1]=r[i] and "1" or "0" end
+ return table.concat(parts,",")
+end
+local function finish(m,winner,reason,leaver)
+ if m.finished then return end
+ m.finished=true
+ local a,b=m.players[1],m.players[2]
+ local qa,qb=loadProfile(a),loadProfile(b)
+ local rated=m.rated and m.plies&gt;=4
+ if rated then
+  local expected=1/(1+10^((qb.elo-qa.elo)/400))
+  local result=winner==1 and 1 or winner==2 and 0 or .5
+  local delta=math.floor(32*(result-expected)+.5)
+  qa.elo=math.max(100,qa.elo+delta); qb.elo=math.max(100,qb.elo-delta)
+  for _,entry in ipairs({{a,qa},{b,qb}}) do task.spawn(function()
+   pcall(function() rankStore:SetAsync(tostring(entry[1].UserId),entry[2].elo) end)
+  end) end
+ end
+ for i,p in ipairs(m.players) do
+  matches[p]=nil
+  local q=i==1 and qa or qb
+  local stats={captures=m.stats[i].captures,checks=m.stats[i].checks,win=winner==i,ranked=rated}
+  if rated then recordGame(p,stats) else saveProfile(p) end
+  if p~=leaver then send(p,"end",(winner==1 and "White wins" or winner==2 and "Black wins" or "Draw").." / "..reason.." / Elo "..q.elo) end
+ end
+end
+local function start(a,b,c,rated)
+ if not a or not b or a==b or matches[a] or matches[b] then return end
+ local board=engine.start(); local rights=engine.rights()
+ local m={players={a,b},board=board,side=1,rights=rights,base=c.base,moveLog={},clocks={c.base,c.base},
+  inc=c.inc,stamp=os.clock(),rated=rated,stats={{captures=0,checks=0},{captures=0,checks=0}},
+  positions={},plies=0}
+ m.positions[boardKey(board,1,rights,nil)]=1
+ matches[a]=m; matches[b]=m; waiting[a]=nil; waiting[b]=nil; localQueue[a]=nil; localQueue[b]=nil
+ send(a,"start",1,c.base,loadProfile(a).elo); send(b,"start",-1,c.base,loadProfile(b).elo)
+end
+local function removeTicket(p)
+ local w=waiting[p]; waiting[p]=nil; localQueue[p]=nil
+ if w and not studio then
+  task.spawn(function() pcall(function() queues:UpdateAsync(w.control,function(list)
+   local out={}; for _,e in ipairs(list or {}) do if e.token~=w.token then out[#out+1]=e end end
+   return out
+  end,60) end) end)
+ end
+end
+local function updateQueue(p,w)
+ if waiting[p]~=w or p.Parent~=Players then return end
+ if studio then
+  local c=findControl(w.control); local rating=loadProfile(p).elo
+  for other,id in pairs(localQueue) do
+   if other~=p and id==w.control and other.Parent==Players then start(other,p,c,true); return end
+  end
+  localQueue[p]=w.control; return
+ end
+ local now=os.time(); local room=Http:GenerateGUID(false); local rating=loadProfile(p).elo
+ local ok,list=pcall(function() return queues:UpdateAsync(w.control,function(old)
+  local live={}; local mine
+  for _,e in ipairs(old or {}) do
+   if now-e.seen&lt;35 then live[#live+1]=e; if e.token==w.token then mine=e end end
+  end
+  if not mine then
+   if #live&gt;=80 then return live end
+   mine={uid=p.UserId,elo=rating,token=w.token,seen=now,joined=now}; live[#live+1]=mine
+  end
+  mine.seen=now
+  if not mine.room then
+   local best,dist
+   for _,e in ipairs(live) do
+    local tolerance=math.min(600,100+math.max(now-mine.joined,now-e.joined)*12)
+    local d=math.abs(e.elo-mine.elo)
+    if e.uid~=mine.uid and not e.room and d&lt;=tolerance and (not dist or d&lt;dist) then best=e; dist=d end
+   end
+   if best then
+    mine.room=room; mine.other=best.uid; mine.white=best.uid
+    best.room=room; best.other=mine.uid; best.white=best.uid
+   end
+  end
+  return live
+ end,60) end)
+ if not ok or waiting[p]~=w then return end
+ for _,e in ipairs(list or {}) do if e.token==w.token and e.room then
+  local ids={e.white,e.white==e.uid and e.other or e.uid}
+  local saved=pcall(function() rooms:SetAsync(e.room,{ids=ids,control=w.control},120) end)
+  if not saved then return end
+  local options=Instance.new("TeleportOptions"); options.ReservedServerId=e.room
+  options:SetTeleportData({room=e.room})
+  waiting[p]=nil
+  local teleported=pcall(function() Teleport:TeleportAsync(game.PlaceId,{p},options) end)
+  if not teleported then send(p,"queueError","Teleport failed. Please try again.") end
+  return
+ end end
+end
+local function joined(p)
+ task.spawn(loadProfile,p)
+ if studio then return end
+ local data=p:GetJoinData().TeleportData
+ if type(data)~="table" or type(data.room)~="string" then return end
+ local ok,room=pcall(function() return rooms:GetAsync(data.room) end)
+ if not ok or not room or not table.find(room.ids,p.UserId) then return end
+ local c=findControl(room.control); if not c then return end
+ arrivals[data.room]=arrivals[data.room] or {}
+ arrivals[data.room][p.UserId]=p
+ local a=arrivals[data.room][room.ids[1]]; local b=arrivals[data.room][room.ids[2]]
+ if a and b then arrivals[data.room]=nil; start(a,b,c,true)
+ else
+  local id=data.room
+  task.delay(45,function()
+   if arrivals[id] and p.Parent==Players then arrivals[id]=nil; send(p,"queueError","Opponent did not arrive. Return to the menu.") end
+  end)
+ end
+end
+Players.PlayerAdded:Connect(joined)
+for _,p in ipairs(Players:GetPlayers()) do task.spawn(joined,p) end
+event.OnServerEvent:Connect(function(p,action,a,z,promo)
+ if action=="sync" then
+  local m=matches[p]
+  if m and not m.finished then
+   local slot=m.players[1]==p and 1 or 2
+   send(p,"start",slot==1 and 1 or -1,m.base)
+   for _,move in ipairs(m.moveLog) do send(p,"move",move.a,move.z,move.promo) end
+  end
+  return
+ end
+ if action=="leave" then
+  removeTicket(p); local m=matches[p]
+  if m then finish(m,m.players[1]==p and 2 or 1,"Forfeit",p) end
+  return
+ end
+ if action=="queue" then
+  if matches[p] or waiting[p] or not findControl(a) then return end
+  local w={control=a,token=Http:GenerateGUID(false)}; waiting[p]=w
+  task.spawn(updateQueue,p,w); return
+ end
+ if action=="invite" and type(a)=="number" and not matches[p] then
+  local other=Players:GetPlayerByUserId(a)
+  if other and other~=p and not matches[other] then invites[other]={from=p,expires=os.clock()+30}; send(other,"invite",p.DisplayName,p.UserId) end
+  return
+ end
+ if action=="accept" then
+  local inv=invites[p]; invites[p]=nil
+  if inv and inv.expires&gt;os.clock() and inv.from.Parent==Players then start(inv.from,p,findControl("5+3"),false) end
+  return
+ end
+ if action=="decline" then invites[p]=nil; return end
+ local m=matches[p]; if not m or m.finished then return end
+ local slot=m.players[1]==p and 1 or 2
+ if action=="resign" then finish(m,3-slot,"Resignation"); return end
+ if action=="draw" then
+  if m.drawFrom==3-slot then finish(m,0,"Agreement") else m.drawFrom=slot; send(m.players[3-slot],"drawOffer") end
+  return
+ end
+ if action~="move" or (m.side==1 and 1 or 2)~=slot then return end
+ local now=os.clock(); local remain=m.clocks[slot]-(now-m.stamp)
+ if remain&lt;=0 then finish(m,3-slot,"Time"); return end
+ local chosen
+ for _,move in ipairs(engine.legal(m.board,m.side,m.rights,m.ep)) do
+  if move.a==a and move.z==z then chosen=move; break end
+ end
+ if not chosen then return end
+ chosen.promo=({[2]=true,[3]=true,[4]=true,[5]=true})[promo] and promo or 5
+ local piece=m.board[chosen.a]
+ local capture=m.board[chosen.z]~=0 or chosen.ep
+ if capture then m.stats[slot].captures+=1 end
+ m.board=engine.apply(m.board,chosen); m.rights=engine.nextRights(m.rights,chosen,piece)
+ m.ep=chosen.double and (chosen.a+chosen.z)/2 or nil; m.side=-m.side; m.plies+=1
+ m.moveLog[#m.moveLog+1]={a=chosen.a,z=chosen.z,promo=chosen.promo}
+ if engine.check(m.board,m.side) then m.stats[slot].checks+=1 end
+ m.clocks[slot]=remain+m.inc; m.stamp=now; m.drawFrom=nil
+ m.half=(math.abs(piece)==1 or capture) and 0 or (m.half or 0)+1
+ local key=boardKey(m.board,m.side,m.rights,m.ep); m.positions[key]=(m.positions[key] or 0)+1
+ for _,player in ipairs(m.players) do send(player,"move",chosen.a,chosen.z,chosen.promo) end
+ local legal=engine.legal(m.board,m.side,m.rights,m.ep)
+ if #legal==0 then finish(m,engine.check(m.board,m.side) and slot or 0,engine.check(m.board,m.side) and "Checkmate" or "Stalemate")
+ elseif m.positions[key]&gt;=3 then finish(m,0,"Threefold repetition")
+ elseif m.half&gt;=100 then finish(m,0,"Fifty-move rule") end
+end)
+Players.PlayerRemoving:Connect(function(p)
+ removeTicket(p); local m=matches[p]; if m then finish(m,m.players[1]==p and 2 or 1,"Forfeit",p) end
+ saveProfile(p)
+ profiles[p]=nil
+end)
+-- Periodic server-side autosave. The same save path is used for retries and shutdown.
+task.spawn(function()
+ while task.wait(60) do
+  for p in pairs(profiles) do
+   if p.Parent==Players then task.spawn(saveProfile,p) end
+  end
+ end
+end)
+task.spawn(function()
+ while task.wait(1) do
+  local seen={}
+  for _,m in pairs(matches) do if not seen[m] and not m.finished then
+   seen[m]=true; local slot=m.side==1 and 1 or 2
+   local remaining=m.clocks[slot]-(os.clock()-m.stamp)
+   if remaining&lt;=0 then finish(m,3-slot,"Time")
+   else
+    local times={m.clocks[1],m.clocks[2]}; times[slot]=remaining
+    for _,p in ipairs(m.players) do send(p,"clock",math.ceil(times[1]),math.ceil(times[2])) end
+   end
+  end end
+ end
+end)
+task.spawn(function()
+ while task.wait(5) do for p,w in pairs(waiting) do task.spawn(updateQueue,p,w) end end
+end)
+</ProtectedString>
+   </Properties>
+  </Item>
+ </Item>
+ <Item class="StarterPlayer">
+  <Properties>
+   <string name="Name">StarterPlayer</string>
+  </Properties>
+  <Item class="StarterPlayerScripts">
+   <Properties>
+    <string name="Name">StarterPlayerScripts</string>
+   </Properties>
+   <Item class="LocalScript">
+    <Properties>
+     <string name="Name">VesperChess</string>
+     <ProtectedString name="Source">local controls={
+ {id="1+0",base=60,inc=0,group="Bullet"},{id="1+1",base=60,inc=1,group="Bullet"},
+ {id="2+1",base=120,inc=1,group="Bullet"},{id="3+0",base=180,inc=0,group="Blitz"},
+ {id="3+2",base=180,inc=2,group="Blitz"},{id="4+1",base=240,inc=1,group="Blitz"},
+ {id="5+0",base=300,inc=0,group="Blitz"},{id="5+3",base=300,inc=3,group="Blitz"},
+ {id="10+0",base=600,inc=0,group="Rapid"},{id="10+5",base=600,inc=5,group="Rapid"},
+ {id="15+10",base=900,inc=10,group="Rapid"},{id="30+0",base=1800,inc=0,group="Classical"},
+}
+local function findControl(id)
+ for _,c in ipairs(controls) do if c.id==id then return c end end
+end
+local botRatings={400,700,1000,1300,1600,1900,2200,2500}
+-- Keep these IDs and displayed prices in sync with ServerScriptService/Matches.
+local coinProducts={
+ {name="500 Coins",id=3754400553,price=29},
+ {name="1,500 Coins",id=3754404241,price=79},
+ {name="5,000 Coins",id=3754404641,price=199},
+ {name="12,000 Coins",id=3754405559,price=399},
+ {name="30,000 Coins",id=3754406098,price=799},
+}
+local supportProducts={
+ {name="Small Support",id=3754408831,price=19},
+ {name="Medium Support",id=3754409526,price=49},
+ {name="Large Support",id=3754414049,price=99},
+ {name="Premium Support",id=3754415561,price=249},
+ {name="Legendary Support",id=3754416719,price=499},
+}
+
+local Players=game:GetService("Players")
+local Tween=game:GetService("TweenService")
+local Run=game:GetService("RunService")
+local UIS=game:GetService("UserInputService")
+local RS=game:GetService("ReplicatedStorage")
+local player=Players.LocalPlayer
+local remote=RS:FindFirstChild("VesperMatch")
+local profileRemote=RS:FindFirstChild("VesperProfile")
+local saveStatusRemote=RS:WaitForChild("VesperSaveStatus",20)
+local lastSaveStatus="Autosave: active · every 60 seconds"
+local C=Color3.fromRGB
+local ink=C(12,12,25); local panel=C(27,25,46); local edge=C(61,56,88)
+local lime=C(192,249,72); local white=C(246,245,255); local muted=C(163,164,192)
+local violet=C(155,99,255); local cyan=C(84,208,238); local pink=C(255,91,138)
+local gui=Instance.new("ScreenGui"); gui.Name="VesperChess"; gui.IgnoreGuiInset=true; gui.ResetOnSpawn=false
+-- Let Roblox's native experience-localization system translate UI strings.
+-- GetTranslatorForPlayerAsync only reads translations already published by the
+-- experience; it does not machine-translate arbitrary text at runtime.
+gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; gui.Parent=player:WaitForChild("PlayerGui")
+local function registerTranslatable(object)
+ if object and object:IsA("GuiObject") then object.AutoLocalize=true end
+end
+local function box(p,s,pos,col,z)
+ local f=Instance.new("Frame"); f.BorderSizePixel=0; f.BackgroundColor3=col; f.Size=s; f.Position=pos; f.ZIndex=z or 1; f.Parent=p; return f
+end
+local function corner(f,n) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,n); c.Parent=f end
+local function gradient(f,a,b,angle)
+ local g=Instance.new("UIGradient"); g.Color=ColorSequence.new(a,b); g.Rotation=angle or 30; g.Parent=f; return g
+end
+local function stroke(f,col,alpha)
+ local s=Instance.new("UIStroke"); s.Color=col; s.Transparency=alpha or 0; s.Thickness=1; s.Parent=f
+end
+local function txt(p,t,x,y,w,h,sz,col,z,font)
+ local l=Instance.new("TextLabel"); l.AutoLocalize=true; l.BackgroundTransparency=1; l.Size=UDim2.fromOffset(w,h); l.Position=UDim2.fromOffset(x,y)
+ l.Text=t; l.TextColor3=col or white; l.TextSize=sz; l.Font=font or Enum.Font.GothamBold
+ l.TextXAlignment=Enum.TextXAlignment.Left; l.TextYAlignment=Enum.TextYAlignment.Center; l.TextWrapped=true; l.ZIndex=z or 2; l.Parent=p; registerTranslatable(l); return l
+end
+local function anim(o,d,props)
+ local t=Tween:Create(o,TweenInfo.new(d,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),props); t:Play(); return t
+end
+local function button(p,t,x,y,w,h,fn,col,z)
+ local b=Instance.new("TextButton"); b.AutoLocalize=true; b.AutoButtonColor=false; b.Text=t; b.Font=Enum.Font.GothamBold; b.TextSize=17
+ b.TextColor3=white; b.BackgroundColor3=col or panel; b.BorderSizePixel=0; b.Position=UDim2.fromOffset(x,y); b.Size=UDim2.fromOffset(w,h)
+ b.ZIndex=z or 3; b.Parent=p; corner(b,12); stroke(b,edge,.45)
+ local base=col or panel
+ b.MouseEnter:Connect(function() anim(b,.14,{BackgroundColor3=base:Lerp(white,.13)}) end)
+ b.MouseLeave:Connect(function() anim(b,.18,{BackgroundColor3=base}) end)
+ b.Activated:Connect(fn); registerTranslatable(b); return b
+end
+local bg=box(gui,UDim2.fromScale(1,1),UDim2.new(),ink)
+gradient(bg,C(29,21,53),C(8,13,27),32)
+local rng=Random.new(41)
+for n=1,75 do
+ local x,y=rng:NextNumber(),rng:NextNumber(); local s=rng:NextInteger(1,3)
+ local star=box(bg,UDim2.fromOffset(s,s),UDim2.fromScale(x,y),n%3==0 and violet or cyan,1)
+ star.BackgroundTransparency=rng:NextNumber(.25,.7); corner(star,3)
+end
+local stage=box(gui,UDim2.fromOffset(1100,720),UDim2.fromScale(.5,.5),ink,2)
+stage.BackgroundTransparency=1; stage.AnchorPoint=Vector2.new(.5,.5)
+local scale=Instance.new("UIScale",stage)
+local function resize()
+ local camera=workspace.CurrentCamera
+ local v=camera and camera.ViewportSize or Vector2.new(1100,720)
+ if v.X&gt;0 and v.Y&gt;0 then scale.Scale=math.min(v.X/1100,v.Y/720) end
+end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(resize); resize()
+-- Positive pieces are White. Types are pawn, knight, bishop, rook, queen, king.
+local initial={4,2,3,5,6,3,2,4,1,1,1,1,1,1,1,1}
+local function copy(b)
+ local n={}; for i=1,64 do n[i]=b[i] or 0 end; return n
+end
+local function start()
+ local b={}; for i=1,64 do b[i]=0 end
+ for i=1,16 do b[i]=initial[i]; b[65-i]=-initial[i] end
+ -- Black back rank must retain the same file order.
+ for f=1,8 do b[56+f]=-initial[f]; b[48+f]=-1 end
+ return b
+end
+local function sign(x) return x&gt;0 and 1 or x&lt;0 and -1 or 0 end
+local function kingRight(s) return s==1 and -10 or -20 end
+local function xy(i) return (i-1)%8+1,math.floor((i-1)/8)+1 end
+local function idx(x,y) if x&lt;1 or x&gt;8 or y&lt;1 or y&gt;8 then return nil end return (y-1)*8+x end
+local dirs={{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}}
+local knights={{1,2},{2,1},{-1,2},{-2,1},{1,-2},{2,-1},{-1,-2},{-2,-1}}
+local function attacked(b,i,side)
+ local x,y=xy(i)
+ for _,d in ipairs(knights) do
+  local j=idx(x+d[1],y+d[2]); if j and b[j]==side*2 then return true end
+ end
+ for k,d in ipairs(dirs) do
+  for n=1,7 do
+   local j=idx(x+d[1]*n,y+d[2]*n); if not j then break end
+   local v=b[j]; if v~=0 then
+    if sign(v)==side then
+     local a=math.abs(v)
+     if a==5 or (k&lt;=4 and a==4) or (k&gt;4 and a==3) or (n==1 and a==6)
+      or (n==1 and a==1 and k&gt;4 and y+d[2]==y+side*(-1)) then return true end
+    end
+    break
+   end
+  end
+ end
+ return false
+end
+local function check(b,s)
+ for i=1,64 do if b[i]==s*6 then return attacked(b,i,-s) end end
+ return true
+end
+local function apply(b,m)
+ local n=copy(b); local p=n[m.a]; n[m.a]=0; n[m.z]=p
+ if m.ep then n[m.z-sign(p)*8]=0 end
+ if m.rook then n[m.rook[2]]=n[m.rook[1]]; n[m.rook[1]]=0 end
+ local _,y=xy(m.z); if math.abs(p)==1 and (y==1 or y==8) then n[m.z]=sign(p)*(m.promo or 5) end
+ return n
+end
+local function pseudo(b,s,rights,ep)
+ local out={}
+ local function add(a,z,extra)
+  if not z or sign(b[z])==s or math.abs(b[z])==6 then return end
+  local m=extra or {}; m.a=a; m.z=z; table.insert(out,m)
+ end
+ for i=1,64 do
+  local p=b[i]; if sign(p)==s then
+   local x,y=xy(i); local kind=math.abs(p)
+   if kind==1 then
+    local j=idx(x,y+s)
+    if j and b[j]==0 then
+     add(i,j)
+     local jj=idx(x,y+2*s)
+     if y==(s==1 and 2 or 7) and jj and b[jj]==0 then add(i,jj,{double=true}) end
+    end
+    for _,dx in ipairs({-1,1}) do
+     local z=idx(x+dx,y+s)
+     if z and sign(b[z])==-s then add(i,z)
+     elseif z and z==ep and b[z]==0 and b[z-s*8]==-s then add(i,z,{ep=true}) end
+    end
+   elseif kind==2 then
+    for _,d in ipairs(knights) do add(i,idx(x+d[1],y+d[2])) end
+   else
+    for k,d in ipairs(dirs) do
+     if kind==6 or kind==5 or (kind==4 and k&lt;=4) or (kind==3 and k&gt;4) then
+      for n=1,(kind==6 and 1 or 7) do
+       local z=idx(x+d[1]*n,y+d[2]*n); if not z then break end
+       add(i,z); if b[z]~=0 then break end
+      end
+     end
+    end
+    local home=s==1 and 5 or 61
+    if kind==6 and i==home and rights[kingRight(s)] and not check(b,s) then
+     if b[i+1]==0 and b[i+2]==0 and b[i+3]==s*4 and rights[i+3] and not attacked(b,i+1,-s) and not attacked(b,i+2,-s) then
+      add(i,i+2,{rook={i+3,i+1}})
+     end
+     if b[i-1]==0 and b[i-2]==0 and b[i-3]==0 and b[i-4]==s*4 and rights[i-4] and not attacked(b,i-1,-s) and not attacked(b,i-2,-s) then
+      add(i,i-2,{rook={i-4,i-1}})
+     end
+    end
+   end
+  end
+ end
+ return out
+end
+local function legal(b,s,r,e)
+ local out={}; for _,m in ipairs(pseudo(b,s,r,e)) do if not check(apply(b,m),s) then table.insert(out,m) end end
+ return out
+end
+local function nextRights(r,m,p)
+ local n={}; for k,v in pairs(r) do n[k]=v end
+ if math.abs(p)==6 then n[kingRight(sign(p))]=false end
+ n[m.a]=false; n[m.z]=false
+ return n
+end
+local values={100,320,330,500,900,20000}
+local function evaluate(b,s)
+ local v=0
+ for i=1,64 do
+  local p=b[i]; if p~=0 then
+   local x,y=xy(i); local center=7-math.abs(x-4.5)-math.abs(y-4.5)
+   v+=sign(p)*(values[math.abs(p)]+center*(math.abs(p)==1 and 3 or 5))
+  end
+ end
+ return v*s
+end
+
+local aiLevel=2
+local function choose(b,s,r,e)
+ local moves=legal(b,s,r,e)
+ if #moves==0 then return nil end
+ local noise=({420,300,190,110,65,35,15,4})[aiLevel] or 110
+ local depth=aiLevel&gt;=3
+ local best,score=nil,-math.huge
+ for i,m in ipairs(moves) do
+  local n=apply(b,m); local val=evaluate(n,s)
+  if depth then
+   local nr=nextRights(r,m,b[m.a]); local ne=m.double and (m.a+m.z)/2 or nil
+   local replies=legal(n,-s,nr,ne)
+   if #replies==0 then val=check(n,-s) and 100000 or 0
+   else
+    local worst=math.huge
+    for _,q in ipairs(replies) do worst=math.min(worst,evaluate(apply(n,q),s)) end
+    val=worst*.9+val*.1
+   end
+  end
+  val+= (math.random()*2-1)*noise
+  if val&gt;score then best=m; score=val end
+  if depth and i%12==0 and game:GetService("RunService"):IsClient() then task.wait() end
+ end
+ return best
+end
+
+-- Original vector silhouettes, drawn in a 64 by 64 coordinate space.
+local silhouettes={
+ [1]={{{26,29},{38,29},{39,39},{43,46},{46,49},{18,49},{21,46},{25,39}}},
+ [2]={{{19,49},{21,42},{25,35},{19,34},{14,30},{15,24},{22,17},{27,14},{28,8},{33,12},{38,9},{39,15},{45,20},{47,28},{44,36},{40,41},{45,49}}},
+ [3]={{{24,49},{26,39},{23,34},{20,29},{22,23},{28,16},{32,10},{36,16},{42,23},{44,29},{40,34},{37,39},{40,49}}},
+ [4]={{{19,49},{23,40},{24,26},{18,24},{17,13},{23,13},{24,19},{29,19},{29,12},{35,12},{35,19},{40,19},{41,13},{47,13},{46,24},{40,26},{41,40},{45,49}}},
+ [5]={{{21,48},{23,39},{17,23},{25,28},{27,18},{32,26},{37,18},{39,28},{47,23},{41,39},{43,48}},{{17,20},{20,17},{23,20},{20,23}},{{25,15},{28,12},{31,15},{28,18}},{{33,15},{36,12},{39,15},{36,18}},{{42,20},{45,17},{48,20},{45,23}}},
+ [6]={{{21,49},{24,39},{20,31},{22,26},{27,24},{29,20},{26,20},{26,16},{29,16},{29,11},{35,11},{35,16},{38,16},{38,20},{35,20},{37,24},{42,26},{44,31},{40,39},{43,49}}}
+}
+local baseShapes={{{17,46},{47,46},{48,49},{51,51},{52,56},{50,59},{14,59},{12,56},{13,51},{16,49}},{{19,42},{45,42},{47,45},{46,48},{18,48},{17,45}}}
+local function intervals(polys,y)
+ local spans={}
+ for _,poly in ipairs(polys) do
+  local xs={}
+  for n=1,#poly do
+   local a=poly[n]; local b=poly[n%#poly+1]
+   if (a[2]&lt;=y and b[2]&gt;y) or (b[2]&lt;=y and a[2]&gt;y) then
+    table.insert(xs,a[1]+(y-a[2])*(b[1]-a[1])/(b[2]-a[2]))
+   end
+  end
+  table.sort(xs)
+  for n=1,#xs-1,2 do table.insert(spans,{xs[n],xs[n+1]}) end
+ end
+ table.sort(spans,function(a,b) return a[1]&lt;b[1] end)
+ local merged={}
+ for _,s in ipairs(spans) do
+  local last=merged[#merged]
+  if last and s[1]&lt;=last[2]+.2 then last[2]=math.max(last[2],s[2]) else table.insert(merged,{s[1],s[2]}) end
+ end
+ return merged
+end
+local function rect(p,x,y,w,h,col,z)
+ if w&lt;=0 or h&lt;=0 then return end
+ local f=Instance.new("Frame"); f.BorderSizePixel=0; f.BackgroundColor3=col
+ f.Position=UDim2.fromScale(x/64,y/64); f.Size=UDim2.fromScale(w/64,h/64); f.ZIndex=z or 4; f.Parent=p
+ return f
+end
+local function drawPiece(parent,piece)
+ local frame=Instance.new("Frame"); frame.Name="Piece"; frame.BackgroundTransparency=1; frame.BorderSizePixel=0
+ frame.Size=UDim2.fromScale(1,1); frame.ZIndex=4; frame.Parent=parent
+ local kind=math.abs(piece); local shapes={}
+ for _,p in ipairs(silhouettes[kind]) do table.insert(shapes,p) end
+ for _,p in ipairs(baseShapes) do table.insert(shapes,p) end
+ local rows={}
+ for row=0,31 do
+  local y=row*2+1; local spans=intervals(shapes,y)
+  if kind==1 and y&gt;=15 and y&lt;=31 then
+   local dx=math.sqrt(math.max(0,64-(y-23)^2)); table.insert(spans,{32-dx,32+dx})
+   table.sort(spans,function(a,b) return a[1]&lt;b[1] end)
+   local merged={}; for _,s in ipairs(spans) do local l=merged[#merged]; if l and s[1]&lt;=l[2] then l[2]=math.max(l[2],s[2]) else table.insert(merged,{s[1],s[2]}) end end; spans=merged
+  end
+  rows[row]=spans
+ end
+ local white=piece&gt;0; local outline=white and Color3.fromRGB(42,37,53) or Color3.fromRGB(12,16,28)
+ local shadow=rect(frame,13,57,40,5,Color3.fromRGB(13,15,30),3)
+ if shadow then shadow.BackgroundTransparency=.55; local c=Instance.new("UICorner",shadow); c.CornerRadius=UDim.new(1,0) end
+ for row=0,31 do
+  local y=row*2
+  for _,s in ipairs(rows[row]) do
+   rect(frame,s[1]-.8,y,s[2]-s[1]+1.6,2.1,outline,4)
+   local a,b=s[1]+1,s[2]-1
+   for _,neighbor in ipairs({rows[row-1] or {},rows[row+1] or {}}) do
+    local found=nil
+    for _,ns in ipairs(neighbor) do if ns[2]&gt;=a and ns[1]&lt;=b then found=ns; break end end
+    if found then a=math.max(a,found[1]-.2); b=math.min(b,found[2]+.2) else a=b end
+   end
+   if b&gt;a then
+    local t=math.min(1,y/60); local col
+    if white then col=Color3.fromRGB(255-math.floor(32*t),249-math.floor(34*t),229-math.floor(31*t))
+    else col=Color3.fromRGB(79-math.floor(38*t),86-math.floor(40*t),108-math.floor(44*t)) end
+    rect(frame,a,y,b-a,2.05,col,5)
+    if b-a&gt;10 and row%2==0 and row&lt;23 then rect(frame,a+1,y,math.min(2,b-a-2),1,white and Color3.fromRGB(255,255,247) or Color3.fromRGB(132,143,169),6) end
+   end
+  end
+ end
+ local trim=white and Color3.fromRGB(156,132,108) or Color3.fromRGB(92,103,132)
+ rect(frame,18,51,28,1,trim,7)
+ rect(frame,16,55,32,1,white and Color3.fromRGB(255,243,208) or Color3.fromRGB(111,125,157),7)
+ if kind&gt;=2 then
+  local glint=rect(frame,30,43,4,2,white and Color3.fromRGB(255,239,185) or Color3.fromRGB(105,179,197),7)
+  if glint then glint.Rotation=45 end
+ end
+ if kind==2 then
+  local eye=rect(frame,26,20,3,3,outline,7); local c=Instance.new("UICorner",eye); c.CornerRadius=UDim.new(1,0)
+ elseif kind==3 then
+  local cut=rect(frame,30,21,2,9,outline,7); cut.Rotation=35
+ end
+ return frame
+end
+
+local sound=Instance.new("Sound"); sound.Name="VesperOriginal"; sound.Looped=true; sound.Volume=.42
+local audioId=100858281238339 -- Replace with the uploaded Vesper Original audio asset ID.
+if audioId&gt;0 then sound.SoundId="rbxassetid://"..audioId end
+sound.Parent=game:GetService("SoundService")
+local profile={coins=100,shards=0,equipped={1,2},board=1,trail=1,burst=1,entrance=1,mastery={0,0,0,0,0,0},daily={games=0,captures=0,checks=0,wins=0,bots=0,claimed={}},elo=1200,favorites={},owned={1,4,7,10}}
+local function request(action,...)
+ if not profileRemote then return false end
+ local ok,v=pcall(function(...) return profileRemote:InvokeServer(action,...) end,...)
+ if ok and type(v)=="table" then profile=v; return true end
+ return false
+end
+game:GetService("MarketplaceService").PromptProductPurchaseFinished:Connect(function(userId, productId, purchased)
+ if userId==player.UserId and purchased then
+  task.wait(1)
+  if request("load") then render() end
+ end
+end)
+local tracks={
+{name="Vesper Original",bpm=140,a=C(192,249,72),b=C(155,99,255),id=100858281238339},
+{name="Neon Gambit",bpm=142,a=C(99,230,255),b=C(185,90,255),id=0},
+{name="Obsidian Drive",bpm=136,a=C(164,122,255),b=C(243,65,134),id=0},
+{name="Silver Rook",bpm=148,a=C(184,233,255),b=C(91,143,255),id=0},
+{name="Crimson Tempo",bpm=154,a=C(255,71,117),b=C(255,154,85),id=0},
+{name="Midnight File",bpm=132,a=C(94,107,255),b=C(159,93,255),id=0},
+{name="Glass Knight",bpm=144,a=C(113,255,240),b=C(71,168,255),id=0},
+{name="Velvet Check",bpm=138,a=C(255,105,190),b=C(166,117,255),id=0},
+{name="Static Castle",bpm=152,a=C(109,255,137),b=C(36,218,207),id=0},
+{name="Solar Pin",bpm=146,a=C(255,213,93),b=C(255,120,88),id=0},
+{name="Polar Bishop",bpm=134,a=C(139,185,255),b=C(183,248,255),id=0},
+{name="Queen Circuit",bpm=156,a=C(248,94,255),b=C(119,92,255),id=0},
+{name="Rift Opening",bpm=150,a=C(255,86,86),b=C(217,129,255),id=0},
+{name="Lunar Fork",bpm=140,a=C(164,255,237),b=C(123,130,255),id=0},
+{name="Amber Endgame",bpm=130,a=C(255,184,76),b=C(255,107,155),id=0},
+{name="Hyper Tempo",bpm=162,a=C(215,255,77),b=C(56,226,255),id=0},
+{name="Ghost Pawn",bpm=136,a=C(186,155,255),b=C(93,116,233),id=0},
+{name="Prism Mate",bpm=148,a=C(255,119,212),b=C(102,245,255),id=0},
+{name="Final Rank",bpm=158,a=C(197,255,88),b=C(255,77,143),id=0}
+}
+
+local activeTrack=1
+local function trackBpm() return tracks[activeTrack].bpm end
+local refreshTrackLabels,moveSoundEffect
+
+local palettes={{C(161,204,220),C(40,61,112)},{C(211,183,224),C(81,51,102)},{C(174,210,174),C(40,82,66)}}
+local pieceNames={"Pawn","Knight","Bishop","Rook","Queen","King"}
+local b=start(); local side=1; local rights={[-10]=true,[-20]=true,[1]=true,[8]=true,[57]=true,[64]=true}; local ep=nil
+local selected,last=nil,nil; local history={}; local flip=false; local mode="home"; local level=2; local busy=false
+local onlineColor=0; local clocks={240,240}; local searching=false; local modal=nil; local musicOn=false; local gameFinished=false
+local function newRights() return {[-10]=true,[-20]=true,[1]=true,[8]=true,[57]=true,[64]=true} end
+local function notation(i) local x,y=xy(i); return string.char(96+x)..y end
+local function pos(i)
+ local x,y=xy(i); if flip then x=9-x; y=9-y end
+ return (x-1)*72,(8-y)*72
+end
+-- Layered board frame and square coordinates.
+local rim=box(stage,UDim2.fromOffset(592,592),UDim2.fromOffset(184,62),C(43,41,75),2); corner(rim,12); stroke(rim,C(105,98,150),.15)
+local board=box(stage,UDim2.fromOffset(576,576),UDim2.fromOffset(192,70),ink,3)
+local tiles={}; local pieces={}; local rendered={}
+for i=1,64 do
+ local x,y=pos(i); local tile=box(board,UDim2.fromOffset(72,72),UDim2.fromOffset(x,y),ink,3); tiles[i]=tile
+ gradient(tile,C(255,255,255),C(224,230,244),65)
+end
+local function paint()
+ local legalSquares={}
+ if selected then for _,m in ipairs(legal(b,side,rights,ep)) do if m.a==selected then legalSquares[m.z]=true end end end
+ local palette=palettes[profile.board or 1] or palettes[1]
+ for i=1,64 do
+  local x,y=pos(i); local tile=tiles[i]; tile.Position=UDim2.fromOffset(x,y)
+  local f,r=xy(i); tile.BackgroundColor3=palette[(f+r)%2==0 and 2 or 1]
+  if last and (last.a==i or last.z==i) then tile.BackgroundColor3=tile.BackgroundColor3:Lerp(lime,.42) end
+  if selected==i then tile.BackgroundColor3=tile.BackgroundColor3:Lerp(lime,.65) end
+  local mark=tile:FindFirstChild("Legal")
+  if not mark then mark=box(tile,UDim2.fromOffset(14,14),UDim2.fromOffset(29,29),lime,6); mark.Name="Legal"; corner(mark,9) end
+  mark.Visible=legalSquares[i] or false; mark.BackgroundTransparency=b[i]~=0 and .65 or .15
+  mark.Size=UDim2.fromOffset(b[i]~=0 and 64 or 14,b[i]~=0 and 64 or 14)
+  mark.Position=UDim2.fromOffset(b[i]~=0 and 4 or 29,b[i]~=0 and 4 or 29)
+  if rendered[i]~=b[i] then
+   if pieces[i] then pieces[i]:Destroy(); pieces[i]=nil end
+   rendered[i]=b[i]
+   if b[i]~=0 then pieces[i]=drawPiece(tile,b[i]) end
+  end
+ end
+ -- Edge coordinates are kept above the pieces.
+ for n=1,8 do
+  local bottom=tiles[idx(n,1)]; local left=tiles[idx(1,n)]
+  if not bottom:FindFirstChild("File") then
+   local l=txt(bottom,string.char(96+n),57,54,13,17,11,C(231,237,246),8); l.Name="File"
+  end
+  if not left:FindFirstChild("Rank") then
+   local l=txt(left,tostring(n),3,1,14,16,11,C(231,237,246),8); l.Name="Rank"
+  end
+ end
+end
+local function closeModal() if modal then modal:Destroy(); modal=nil end end
+local function popup(name,subtitle)
+ closeModal()
+ local shade=box(stage,UDim2.fromScale(1,1),UDim2.new(),ink,20); shade.BackgroundTransparency=.28; modal=shade
+ local p=box(shade,UDim2.fromOffset(900,630),UDim2.fromOffset(100,45),panel,21); corner(p,22); stroke(p,edge,0)
+ p:SetAttribute("Popup",true)
+ gradient(p,C(38,30,65),C(17,21,39),32)
+ txt(p,name,28,18,720,48,32,lime,22,Enum.Font.GothamBlack)
+ txt(p,subtitle or "",30,67,730,27,15,muted,22)
+ button(p,"×",830,21,44,43,closeModal,C(57,49,82),24)
+ return p
+end
+local function card(p,title,sub,x,y,w,h,col,fn,icon)
+ local z=p:GetAttribute("Popup") and 23 or 4
+ local c=button(p,"",x,y,w,h,fn,col,z); corner(c,15)
+ gradient(c,col,col:Lerp(ink,.38),30)
+ txt(c,title,15,10,icon and w-95 or w-30,34,22,white,z+1,Enum.Font.GothamBlack)
+ txt(c,sub,16,45,icon and w-95 or w-32,h-49,14,C(225,225,243),z+1,Enum.Font.GothamMedium)
+ if icon then
+  local art=box(c,UDim2.fromOffset(65,65),UDim2.fromOffset(w-77,8),col:Lerp(white,.15),z+1); corner(art,50)
+  drawPiece(art,icon)
+ end
+ return c
+end
+local render,showHome,showInventory,showShop,showMasteries,showDaily,showModes,showGuide
+local animateMove,updateHUD,finishGame,showRanks
+local function knightFork(board,i,p)
+ if math.abs(p)~=2 then return false end
+ local x,y=xy(i); local count=0
+ for _,d in ipairs(knights) do
+  local j=idx(x+d[1],y+d[2]); if j and sign(board[j])==-sign(p) then count+=1 end
+ end
+ return count&gt;=2
+end
+-- Match-local aura, tactical highlights and beat-synchronised edits.
+local aura={0,0}
+local highlights={}
+local offer=nil
+local film=nil
+local filmGeneration=0
+local editStyle=profile.cinema or 2
+local auraChanged=function() end
+local worth={100,320,330,500,900,20000}
+local function sideSlot(s) return s==1 and 1 or 2 end
+local function clearFilm()
+ filmGeneration+=1
+ if film then film:Destroy(); film=nil end
+ sound.Volume=.42
+end
+local function cinemaReset()
+ clearFilm(); aura={0,0}; highlights={}; offer=nil; auraChanged()
+end
+local function gain(s,amount)
+ local i=sideSlot(s); aura[i]=math.clamp(aura[i]+amount,0,100)
+ auraChanged()
+end
+local function beatDelay()
+ if not musicOn or not sound.IsPlaying then return .16 end
+ local beat=60/trackBpm()
+ local left=beat-(sound.TimePosition%beat)
+ return math.clamp(left/math.max(.1,sound.PlaybackSpeed),.06,.48)
+end
+local function addRing(parent,x,y,diam,col,duration)
+ local ring=box(parent,UDim2.fromOffset(28,28),UDim2.fromOffset(x-14,y-14),col,34)
+ ring.BackgroundTransparency=1; corner(ring,100)
+ local line=Instance.new("UIStroke",ring); line.Color=col; line.Thickness=4
+ anim(ring,duration,{Size=UDim2.fromOffset(diam,diam),Position=UDim2.fromOffset(x-diam/2,y-diam/2)})
+ anim(line,duration,{Transparency=1,Thickness=1})
+end
+local function editFilm(title,subtitle,col,square,ending,clip)
+ clearFilm()
+ if editStyle==0 and not clip then return end
+ local layer=box(stage,UDim2.fromScale(1,1),UDim2.new(),ink,30)
+ layer.BackgroundTransparency=1; film=layer
+ local duration=ending and 2.5 or (editStyle==2 and 1.05 or .55)
+ local full=editStyle==2 or ending or clip~=nil
+ local shade=box(layer,UDim2.fromScale(1,1),UDim2.new(),ink,31)
+ shade.BackgroundTransparency=full and .72 or .93
+ if clip and clip.board then
+  local replay=box(layer,UDim2.fromOffset(576,576),UDim2.fromOffset(192,70),ink,33)
+  for i=1,64 do
+   local x,y=pos(i); local f,r=xy(i); local palette=palettes[profile.board or 1] or palettes[1]
+   local tile=box(replay,UDim2.fromOffset(72,72),UDim2.fromOffset(x,y),palette[(f+r)%2==0 and 2 or 1],33)
+   if clip.board[i]~=0 and i~=clip.m.a then drawPiece(tile,clip.board[i]) end
+  end
+ end
+ local top=box(layer,UDim2.fromOffset(1100,52),UDim2.fromOffset(0,-52),C(8,8,20),32)
+ local bottom=box(layer,UDim2.fromOffset(1100,52),UDim2.fromOffset(0,720),C(8,8,20),32)
+ if full then
+  anim(top,.16,{Position=UDim2.new()}); anim(bottom,.16,{Position=UDim2.fromOffset(0,668)})
+ end
+ local stripe=box(layer,UDim2.fromOffset(4,120),UDim2.fromOffset(782,115),col,33)
+ local headline=txt(layer,title,797,112,294,82,ending and 34 or 27,white,34,Enum.Font.GothamBlack)
+ headline.TextTransparency=1; headline.Position=UDim2.fromOffset(810,112)
+ anim(headline,.18,{TextTransparency=0,Position=UDim2.fromOffset(797,112)})
+ txt(layer,subtitle,798,193,288,54,15,col,34,Enum.Font.GothamBold)
+ local mark=txt(layer,ending and "VESPER  /  FINAL" or "VESPER  /  HIGHLIGHT",797,250,290,32,13,muted,34)
+ if square then
+  local x,y=pos(square); x=192+x+36; y=70+y+36
+  local flash=box(layer,UDim2.fromOffset(72,72),UDim2.fromOffset(x-36,y-36),col,33)
+  flash.BackgroundTransparency=.5; anim(flash,.3,{BackgroundTransparency=1})
+  addRing(layer,x,y,190,col,.55)
+  if full then
+   for n=1,18 do
+    local angle=n*math.pi*2/18; local radius=48+(n%4)*15
+    local spark=box(layer,UDim2.fromOffset(5+n%3,5+n%3),UDim2.fromOffset(x-3,y-3),col,35)
+    corner(spark,5)
+    anim(spark,.55,{Position=UDim2.fromOffset(x+math.cos(angle)*radius,y+math.sin(angle)*radius),BackgroundTransparency=1})
+   end
+  end
+ end
+ if ending then
+  local titlebar=txt(layer,title,215,4,670,48,29,white,35,Enum.Font.GothamBlack)
+  titlebar.TextXAlignment=Enum.TextXAlignment.Center
+  for n=1,6 do
+   local r=box(layer,UDim2.fromOffset(3,28),UDim2.fromOffset(210+n*12,680),col,34)
+   r.Rotation=25
+  end
+ end
+ if clip then
+  local ghost=box(layer,UDim2.fromOffset(72,72),UDim2.new(),ink,36)
+  ghost.BackgroundTransparency=1; drawPiece(ghost,clip.p)
+  local ax,ay=pos(clip.m.a); local zx,zy=pos(clip.m.z)
+  ghost.Position=UDim2.fromOffset(192+ax,70+ay)
+  anim(ghost,.48,{Position=UDim2.fromOffset(192+zx,70+zy)})
+ end
+ local generation=filmGeneration
+ task.delay(beatDelay(),function()
+  if film~=layer or not layer.Parent then return end
+  local pulse=box(layer,UDim2.fromScale(1,1),UDim2.new(),col,32)
+  pulse.BackgroundTransparency=.85; anim(pulse,.22,{BackgroundTransparency=1})
+ end)
+ task.delay(duration-.18,function()
+  if film~=layer then return end
+  anim(shade,.18,{BackgroundTransparency=1}); anim(headline,.18,{TextTransparency=1})
+ end)
+ task.delay(duration,function()
+  if film==layer and generation==filmGeneration then clearFilm() end
+ end)
+end
+local function cinemaMove(before,m,p,after,nextSide,nextR,nextE)
+ -- A new move supersedes any earlier edit or replay.
+ clearFilm()
+ local s=sign(p); local captured=before[m.z]~=0 or m.ep
+ local accepted=offer and offer.side==-s and offer.square==m.z and captured
+ local acceptedSide=accepted and offer.side or nil
+ offer=nil
+ local sacrifice=false
+ if not check(after,nextSide) then
+  local kind=math.abs(after[m.z]); local movedValue=worth[kind] or 0
+  if kind&gt;0 and kind&lt;6 then
+   for _,reply in ipairs(legal(after,nextSide,nextR,nextE)) do
+    if reply.z==m.z and not reply.ep then
+     local attacker=after[reply.a]; local n=apply(after,reply)
+     local nr=nextRights(nextR,reply,attacker)
+     local ne=reply.double and (reply.a+reply.z)/2 or nil
+     local recapture=false
+     for _,response in ipairs(legal(n,s,nr,ne)) do
+      if response.z==m.z then recapture=true; break end
+     end
+     local gainForEnemy=movedValue-(recapture and (worth[math.abs(attacker)] or 0) or 0)
+     local taken=worth[math.abs(before[m.z])] or 0
+     if gainForEnemy-taken&gt;=100 then sacrifice=true; offer={side=s,square=m.z}; break end
+    end
+   end
+  end
+ end
+ local title,sub,col,points
+ if accepted then title="SACRIFICE"; sub="The offer is accepted"; col=pink; points=18
+ elseif math.abs(p)==1 and math.abs(after[m.z])~=1 then title="PROMOTION"; sub="A new piece enters"; col=violet; points=15
+ elseif knightFork(after,m.z,p) then title="FORK"; sub="Two targets under attack"; col=violet; points=10
+ elseif check(after,nextSide) then title="CHECK"; sub="The king is under attack"; col=lime; points=6
+ elseif sacrifice then title="SACRIFICE OFFER"; sub="A piece is left en prise"; col=pink; points=5
+ elseif captured then title="CAPTURE"; sub="Piece taken"; col=cyan; points=math.max(2,math.floor((worth[math.abs(before[m.z])] or 100)/70))
+ elseif m.rook then title="CASTLE"; sub="King safety"; col=cyan; points=3
+ end
+ if not title then return nil end
+ gain(acceptedSide or s,points)
+ if captured and not accepted then gain(-s,-3) end
+ local clip={title=title,sub=sub,col=col,m={a=m.a,z=m.z},p=p,side=s,board=before}
+ table.insert(highlights,1,clip); if #highlights&gt;8 then table.remove(highlights) end
+ if title~="CAPTURE" and title~="CASTLE" or editStyle==2 then editFilm(title,sub,col,m.z,false) end
+ return title
+end
+local function cinemaFinish(winner,callback)
+ local col=winner==1 and lime or winner==-1 and pink or cyan
+ local title=winner==1 and "WHITE WINS" or winner==-1 and "BLACK WINS" or "DRAW"
+ local sub=winner==0 and "Match drawn" or "Final move"
+ editFilm(title,sub,col,last and last.z or nil,true)
+ local generation=filmGeneration
+ task.delay(editStyle==0 and .05 or 2.35,function()
+  if generation==filmGeneration then callback() end
+ end)
+end
+local showAura
+showAura=function()
+ local p=popup("HIGHLIGHT REEL","Select a tactical move to replay its animation")
+ txt(p,"Your latest eight tactical moments",30,105,820,50,19,cyan,23)
+ if #highlights==0 then txt(p,"Play a tactical move to add a highlight.",30,170,780,50,18,muted,23) end
+ for n,clip in ipairs(highlights) do
+  local x=30+((n-1)%2)*420; local y=165+math.floor((n-1)/2)*74
+  button(p,clip.title.."  /  "..notation(clip.m.a).."–"..notation(clip.m.z),x,y,400,55,function()
+   closeModal(); editFilm(clip.title,"Replay  /  "..clip.sub,clip.col,clip.m.z,false,clip)
+  end,panel,23)
+ end
+end
+
+local function reset(kind)
+ cinemaReset()
+ if remote and (searching or mode=="online") then remote:FireServer("leave") end
+ searching=false; closeModal(); mode=kind or "home"; b=start(); side=1; rights=newRights(); ep=nil
+ selected=nil; last=nil; history={}; flip=false; busy=false; gameFinished=false; clocks={240,240}
+ render()
+end
+local function clock(t) return string.format("%d:%02d",math.floor(math.max(0,t)/60),math.floor(math.max(0,t)%60)) end
+local function playMove(m)
+ if busy then return end
+ if mode=="online" then if remote then remote:FireServer("move",m.a,m.z,m.promo or 5) end; return end
+ local before=b; local p=b[m.a]; local capture=b[m.z]~=0 or m.ep
+ table.insert(history,{b=copy(b),side=side,rights=rights,ep=ep,move=m})
+ b=apply(b,m); rights=nextRights(rights,m,p); ep=m.double and (m.a+m.z)/2 or nil; last=m; selected=nil; side=-side
+ local tactical=cinemaMove(before,m,p,b,side,rights,ep)
+ if mode=="home" then mode="bot" end
+
+ render(); if animateMove then animateMove(m,p,capture) end
+end
+animateMove=function(m,p,capture)
+ moveSoundEffect(m.z)
+ local ax,ay=pos(m.a); local zx,zy=pos(m.z)
+ local carrier=box(stage,UDim2.fromOffset(72,72),UDim2.fromOffset(192+ax,70+ay),ink,12); carrier.BackgroundTransparency=1
+ drawPiece(carrier,p)
+ local target=pieces[m.z]; if target then target.Visible=false end
+ local trail=({cyan,pink,lime})[profile.trail or 1] or cyan
+ local burst=({pink,violet,lime})[profile.burst or 1] or pink
+ for n=1,8 do
+  local spark=box(stage,UDim2.fromOffset(7,7),UDim2.fromOffset(224+ax,102+ay),capture and burst or trail,11); corner(spark,8)
+  local t=n/9; anim(spark,.18,{Position=UDim2.fromOffset(224+ax+(zx-ax)*t,102+ay+(zy-ay)*t),BackgroundTransparency=.85})
+  task.delay(.22,function() spark:Destroy() end)
+ end
+ anim(carrier,.19,{Position=UDim2.fromOffset(192+zx,70+zy)})
+ task.delay(.2,function()
+  carrier:Destroy(); if target and target.Parent then target.Visible=true end
+  if capture or check(b,side) then
+   local ring=box(stage,UDim2.fromOffset(32,32),UDim2.fromOffset(212+zx,90+zy),lime,11)
+   ring.BackgroundTransparency=1; corner(ring,100); local s=Instance.new("UIStroke",ring); s.Color=capture and burst or lime; s.Thickness=4
+   anim(ring,.42,{Size=UDim2.fromOffset(130,130),Position=UDim2.fromOffset(163+zx,41+zy)}); anim(s,.42,{Transparency=1})
+   task.delay(.45,function() ring:Destroy() end)
+  end
+ end)
+end
+local function result()
+ local moves=legal(b,side,rights,ep)
+ if #moves&gt;0 then return false end
+ if gameFinished then return true end
+ gameFinished=true
+ if mode=="bot" and #history&gt;=8 then
+  local moves={}; for _,h in ipairs(history) do moves[#moves+1]={h.move.a,h.move.z,h.move.promo or 5} end
+  task.spawn(function() request("finishBot",moves) end)
+ end
+ local mate=check(b,side)
+ cinemaFinish(mate and -side or 0,function()
+  local p=popup(mate and "CHECKMATE" or "STALEMATE","Match complete")
+  txt(p,mate and (side==1 and "Black wins" or "White wins") or "Draw",30,120,800,60,34,white,23)
+  button(p,"New game",30,225,260,58,function() reset("home") end,C(65,98,44),23)
+  button(p,"Review board",310,225,260,58,closeModal,panel,23)
+ end)
+ return true
+end
+local function afterMove()
+ if result() then return end
+ if mode=="bot" and side==-1 then
+  busy=true
+  task.delay(.24,function()
+   if mode~="bot" or side~=-1 then busy=false; return end
+   aiLevel=level
+   local m=choose(b,-1,rights,ep); busy=false
+   if m then playMove(m); result() end
+  end)
+ end
+end
+local function commit(m)
+ if mode=="online" then playMove(m); return end
+ playMove(m); afterMove()
+end
+local function selectMove(a,z)
+ for _,m in ipairs(legal(b,side,rights,ep)) do
+  if m.a==a and m.z==z then
+   local _,rank=xy(z)
+   if math.abs(b[a])==1 and (rank==1 or rank==8) then
+    local p=popup("PROMOTION","Choose a piece")
+    for n,k in ipairs({5,4,3,2}) do
+     button(p,pieceNames[k],30+(n-1)*207,130,192,58,function() m.promo=k; closeModal(); commit(m) end,panel,23)
+    end
+   else commit(m) end
+   return true
+  end
+ end
+ return false
+end
+local function squareAt(point)
+ local p=board.AbsolutePosition; local s=board.AbsoluteSize
+ if s.X==0 or s.Y==0 then return nil end
+ local x=(point.X-p.X)/s.X; local y=(point.Y-p.Y)/s.Y
+ if x&lt;0 or x&gt;=1 or y&lt;0 or y&gt;=1 then return nil end
+ local f=math.floor(x*8)+1; local r=8-math.floor(y*8)
+ if flip then f=9-f; r=9-r end
+ return idx(f,r)
+end
+local held,origin,old,drag
+local function clearDrag() if drag then drag:Destroy(); drag=nil end; held=nil; origin=nil; old=nil end
+UIS.InputBegan:Connect(function(input)
+ if input.UserInputType~=Enum.UserInputType.MouseButton1 and input.UserInputType~=Enum.UserInputType.Touch then return end
+ if modal or busy or gameFinished or searching or (mode=="online" and side~=onlineColor) then return end
+ local p=Vector2.new(input.Position.X,input.Position.Y); local i=squareAt(p); if not i then return end
+ held=input; origin=p; old=selected
+ if sign(b[i])==side then selected=i; render() end
+end)
+UIS.InputChanged:Connect(function(input)
+ if not held or not origin or not selected then return end
+ if input~=held and input.UserInputType~=Enum.UserInputType.MouseMovement then return end
+ local p=Vector2.new(input.Position.X,input.Position.Y); if (p-origin).Magnitude&lt;8 then return end
+ if not drag then drag=box(stage,UDim2.fromOffset(72,72),UDim2.new(),ink,15); drag.BackgroundTransparency=1; drawPiece(drag,b[selected]) end
+ local at=stage.AbsolutePosition; local sc=scale.Scale
+ drag.Position=UDim2.fromOffset((p.X-at.X)/sc-36,(p.Y-at.Y)/sc-36)
+end)
+UIS.InputEnded:Connect(function(input)
+ if not held or (input~=held and input.UserInputType~=Enum.UserInputType.MouseButton1) then return end
+ local p=Vector2.new(input.Position.X,input.Position.Y); local dest=squareAt(p); local src=selected; local prev=old
+ local dragged=origin and (p-origin).Magnitude&gt;=8; clearDrag()
+ if modal or busy or not dest then return end
+ if dragged and src and src~=dest then if not selectMove(src,dest) then render() end; return end
+ if prev and prev~=dest and selectMove(prev,dest) then return end
+ selected=sign(b[dest])==side and dest or nil; render()
+end)
+local function begin(kind,difficulty,control)
+ reset(kind); level=difficulty or 2; aiLevel=level
+ if kind=="online" then
+  if not remote then local p=popup("ONLINE UNAVAILABLE","The match server is still starting."); button(p,"Close",30,125,200,55,closeModal,panel,23); return end
+  mode="search"; searching=true; remote:FireServer("queue",control)
+  local p=popup("FINDING A MATCH","Searching for a player near your rating")
+  button(p,"Cancel search",30,130,260,58,function() reset("home") end,panel,23)
+ end
+end
+local modePage="Ranked"
+showModes=function()
+ local p=popup("PLAY CHESS","Choose ranked matchmaking, a bot or a local board")
+ for n,name in ipairs({"Ranked","Bots","Local"}) do
+  button(p,name,30+(n-1)*277,108,255,45,function() modePage=name; showModes() end,
+   modePage==name and C(70,95,43) or panel,23)
+ end
+ if modePage=="Ranked" then
+  txt(p,"RATED MATCHMAKING  /  Elo is shared across time controls",30,164,800,38,18,cyan,23)
+  for n,c in ipairs(controls) do
+   local x=30+((n-1)%4)*208; local y=210+math.floor((n-1)/4)*91
+   button(p,c.id.."\n"..c.group,x,y,194,76,function() begin("online",nil,c.id) end,
+    C(43+(n%3)*8,42,78+(n%4)*8),23)
+  end
+  button(p,"Rank leaderboard",30,510,255,50,showRanks,panel,23)
+ elseif modePage=="Bots" then
+  txt(p,"PRACTICE  /  Approximate target ratings",30,164,800,38,18,cyan,23)
+  for n,elo in ipairs(botRatings) do
+   local x=30+((n-1)%4)*208; local y=210+math.floor((n-1)/4)*100
+   button(p,elo.." Elo\n"..({"Starter","Novice","Club","Active","Expert","Master","Elite","Expert+ "})[n],
+    x,y,194,82,function() begin("bot",n) end,C(42+n*3,44,82+n*3),23)
+  end
+  txt(p,"Practice games do not change ranked Elo.",30,435,760,45,17,muted,23)
+ else
+  txt(p,"Two players share this board. Local games do not affect ranked Elo.",30,180,790,55,20,white,23)
+  button(p,"Start local game",30,250,265,60,function() begin("local") end,C(70,95,43),23)
+ end
+end
+
+showGuide=function()
+ local p=popup("TRAINING ROOM","Learn moves and tactics on a live board")
+ txt(p,"Select a piece and click a marked square, or drag the piece onto it.",30,112,805,54,22,white,23)
+ card(p,"Knight fork","Attack the king and queen together",30,190,400,105,C(69,74,130),function()
+  reset("local"); b={}; for i=1,64 do b[i]=0 end
+  b[idx(7,1)]=6; b[idx(4,5)]=2; b[idx(5,8)]=-6; b[idx(1,8)]=-5; rights={}; render()
+ end,2)
+  card(p,"Sacrifice","Play Qd7, then try ...Rxd7",450,190,400,105,C(123,53,100),function()
+   reset("local"); b={}; for i=1,64 do b[i]=0 end
+   b[idx(7,1)]=6; b[idx(4,1)]=5; b[idx(7,8)]=-6; b[idx(4,8)]=-4; rights={}; render()
+  end,5)
+  card(p,"Final move","Find mate in one with Qg7",30,315,400,105,C(65,104,80),function()
+   reset("local"); b={}; for i=1,64 do b[i]=0 end
+   b[idx(6,6)]=6; b[idx(7,6)]=5; b[idx(8,8)]=-6; rights={}; render()
+  end,5)
+  button(p,"Return to board",30,465,250,55,closeModal,panel,23)
+end
+local function setMusic(on)
+ local id=tracks[activeTrack].id
+ musicOn=on and id&gt;0
+ if musicOn then sound.SoundId="rbxassetid://"..id; sound:Play() else sound:Stop() end
+end
+local function selectTrack(n,save)
+ if not tracks[n] then return end
+ activeTrack=n
+ if refreshTrackLabels then refreshTrackLabels() end
+ sound:Stop(); sound.SoundId=""
+ if tracks[n].id&gt;0 then sound.SoundId="rbxassetid://"..tracks[n].id end
+ setMusic(true)
+ if save then task.spawn(function() request("track",n) end) end
+end
+local function disc(p,x,y,col,secondary,seed)
+ local d=box(p,UDim2.fromOffset(145,145),UDim2.fromOffset(x,y),ink,23); corner(d,72); stroke(d,col,.1)
+ for n=1,7 do
+  local r=box(d,UDim2.fromOffset(145-n*16,145-n*16),UDim2.fromOffset(n*8,n*8),n%2==0 and panel or C(37,30,65),24)
+  corner(r,80); stroke(r,n%2==0 and col or secondary,.6)
+ end
+ local c=box(d,UDim2.fromOffset(28,28),UDim2.fromOffset(58,58),col,25); corner(c,20)
+ for n=1,6 do
+  local a=(n+seed)*math.pi/3; local r=47
+  local v=box(d,UDim2.fromOffset(5,15),UDim2.fromOffset(70+math.cos(a)*r,65+math.sin(a)*r),secondary,26)
+  v.Rotation=math.deg(a)+90; corner(v,3)
+ end
+end
+local musicPage=1
+local function musicMenu()
+ local p=popup("PHONK PLAYER","Original Vesper tracks / visual effects follow the selected track")
+ local t=tracks[activeTrack]
+ disc(p,32,110,t.a,t.b,activeTrack)
+ txt(p,t.name,195,110,460,43,27,white,23,Enum.Font.GothamBlack)
+ txt(p,t.bpm.." BPM  /  "..(t.id&gt;0 and "Audio linked" or "Audio awaiting upload"),195,153,490,35,16,muted,23)
+ button(p,musicOn and "Pause" or "Play",195,199,125,48,function() setMusic(not musicOn); musicMenu() end,panel,23)
+ button(p,profile.favorites[tostring(activeTrack)] and "★ Favorited" or "☆ Favorite +15",330,199,190,48,function()
+  if request("favorite",activeTrack) then musicMenu() end
+ end,panel,23)
+ txt(p,"PLAYLIST  /  "..musicPage.." OF 4",30,266,500,32,18,cyan,23)
+ for j=1,5 do
+  local n=(musicPage-1)*5+j; local track=tracks[n]
+  if track then
+   local label=(n==activeTrack and "▶  " or "")..(profile.favorites[tostring(n)] and "★  " or "")..track.name.."  /  "..track.bpm
+   local c=button(p,label,30+(j-1)%2*420,304+math.floor((j-1)/2)*67,405,55,function()
+    selectTrack(n,true); musicMenu()
+   end,C(33,31,57),23)
+   local stripe=box(c,UDim2.fromOffset(5,37),UDim2.fromOffset(7,9),track.a,24); corner(stripe,3)
+  end
+ end
+ button(p,"‹ Previous",30,525,180,46,function() musicPage=math.max(1,musicPage-1); musicMenu() end,panel,23)
+ button(p,"Next ›",220,525,180,46,function() musicPage=math.min(4,musicPage+1); musicMenu() end,panel,23)
+end
+moveSoundEffect=function(square)
+ if editStyle==0 then return end
+ local track=tracks[activeTrack]; local x,y=pos(square); x+=228; y+=106
+ local effect=box(stage,UDim2.fromOffset(1,1),UDim2.fromOffset(x,y),track.a,13); effect.BackgroundTransparency=1
+ local count=8+activeTrack%7
+ for n=1,count do
+  local angle=(n/count*2*math.pi)+(activeTrack*.19)
+  local radius=34+(n*activeTrack%5)*9
+  local col=n%2==0 and track.a or track.b
+  local size=4+activeTrack%4
+  local part=box(effect,UDim2.fromOffset(size,size),UDim2.new(),col,14)
+  local style=activeTrack%3
+  if style==0 then part.Rotation=45
+  elseif style==1 then corner(part,8)
+  else part.Size=UDim2.fromOffset(size*2,2); part.Rotation=math.deg(angle) end
+  anim(part,.42,{Position=UDim2.fromOffset(math.cos(angle)*radius,math.sin(angle)*radius),BackgroundTransparency=1})
+ end
+ task.delay(.48,function() effect:Destroy() end)
+end
+
+local function settingsMenu()
+ local p=popup("BOARD SETTINGS","Change the appearance of your board")
+ local saveLabel=txt(p,lastSaveStatus,30,535,820,30,14,muted,23,Enum.Font.GothamMedium)
+ for n,name in ipairs({"Glacier","Amethyst","Jade"}) do
+  card(p,name,"Board palette",30+(n-1)*277,120,255,94,palettes[n][2],function()
+   if table.find(profile.owned,n) and request("equip",n) then render(); settingsMenu() else showShop() end
+  end)
+ end
+ button(p,"Rotate board",30,260,240,55,function() flip=not flip; closeModal(); render() end,panel,23)
+ button(p,"Music player",290,260,240,55,musicMenu,panel,23)
+ txt(p,"CINEMATIC EFFECTS",30,350,700,35,18,cyan,23)
+ for n,name in ipairs({"Off","Subtle","Cinematic"}) do
+  button(p,name..(editStyle==n-1 and " ✓" or ""),30+(n-1)*277,395,255,50,function()
+   editStyle=n-1; task.spawn(function() request("cinema",editStyle) end); settingsMenu()
+  end,panel,23)
+ end
+end
+if saveStatusRemote then
+ saveStatusRemote.OnClientEvent:Connect(function(state)
+  lastSaveStatus="Autosave: "..tostring(state)
+  local current=modal
+  if current then
+   for _,obj in ipairs(current:GetDescendants()) do
+    if obj:IsA("TextLabel") and obj.Text:find("Autosave:",1,true) then obj.Text=lastSaveStatus end
+   end
+  end
+ end)
+end
+local itemNames={"Glacier board","Amethyst board","Jade board","Electric trail","Rose trail","Lime trail",
+ "Pulse burst","Bloom burst","Flash burst","Classic entrance","Prism entrance","Orbit entrance"}
+local itemValues={{"board",1},{"board",2},{"board",3},{"trail",1},{"trail",2},{"trail",3},
+ {"burst",1},{"burst",2},{"burst",3},{"entrance",1},{"entrance",2},{"entrance",3}}
+local function owned(id) return table.find(profile.owned,id)~=nil end
+local function equipped(id) local v=itemValues[id]; return profile[v[1]]==v[2] end
+local function itemColor(n)
+ return ({C(54,92,124),C(98,55,133),C(47,111,84),C(53,91,150),C(137,55,100),C(90,113,44)})[(n-1)%6+1]
+end
+showInventory=function()
+ local p=popup("COLLECTION","Equip cosmetic rewards earned with coins")
+ local count=0
+ for n,name in ipairs(itemNames) do if owned(n) then
+  count+=1; local x=30+((count-1)%3)*277; local y=110+math.floor((count-1)/3)*110
+  button(p,name.."\n"..(equipped(n) and "Equipped" or "Equip"),x,y,255,92,function()
+   if request("equip",n) then render(); showInventory() end
+  end,itemColor(n),23)
+ end end
+ button(p,"Style shop",30,565,220,44,showShop,panel,23)
+end
+local function showSupport()
+ local p=popup("VESPER MARKET","Coins and optional creator support")
+ local Marketplace=game:GetService("MarketplaceService")
+ txt(p,"COIN PACKS",30,105,400,30,18,lime,23)
+ for n,product in ipairs(coinProducts) do
+  local col=(n-1)%3; local row=math.floor((n-1)/3)
+  local x=30+col*277; local y=142+row*72
+  local label=product.name.."\n"..product.price.." ROBUX"
+  button(p,label,x,y,255,64,function()
+   if product.id&gt;0 then Marketplace:PromptProductPurchase(player,product.id) end
+  end,C(48,43,72),23)
+ end
+ txt(p,"CREATOR SUPPORT  /  NO GAMEPLAY ADVANTAGE",30,300,810,30,16,cyan,23)
+ for n,product in ipairs(supportProducts) do
+  local col=(n-1)%3; local row=math.floor((n-1)/3)
+  local x=30+col*277; local y=337+row*72
+  local label=product.name.."\n"..product.price.." ROBUX"
+  button(p,label,x,y,255,64,function()
+   if product.id&gt;0 then Marketplace:PromptProductPurchase(player,product.id) end
+  end,C(58,45,78),23)
+ end
+ txt(p,"Coin packs are credited by the server after Roblox confirms payment. Support purchases grant no gameplay advantage.",30,490,820,48,13,muted,23)
+ button(p,"Back to shop",30,555,220,48,showShop,panel,23)
+end
+local shopPage=1
+showShop=function()
+ local p=popup("STYLE SHOP","Coins are earned in play")
+ txt(p,profile.coins.." COINS",30,105,400,40,25,lime,23)
+ button(p,"Spin  /  60 coins",475,105,190,45,function()
+  if request("spin") then render(); showShop() end
+ end,C(67,100,43),23)
+ button(p,"Support",680,105,170,45,showSupport,panel,23)
+ if profile.lastRoll then
+  txt(p,"Last spin  /  "..(itemNames[profile.lastRoll] or "")..(profile.lastDuplicate and "  (+20 coins duplicate)" or ""),30,150,810,34,16,cyan,23)
+ end
+ for j=1,6 do
+  local n=(shopPage-1)*6+j; local x=30+((j-1)%3)*277; local y=192+math.floor((j-1)/3)*95
+  local cost=100+math.floor((n-1)/3)*25
+  button(p,itemNames[n].."\n"..(owned(n) and "Owned" or cost.." coins"),x,y,255,80,function()
+   if owned(n) then showInventory() elseif request("buy",n) then render(); showShop() end
+  end,itemColor(n),23)
+ end
+ button(p,"‹ Page 1",30,390,150,42,function() shopPage=1; showShop() end,panel,23)
+ button(p,"Page 2 ›",190,390,150,42,function() shopPage=2; showShop() end,panel,23)
+ txt(p,"SPIN ODDS  /  Board: 22%, 18%  /  Trail: 16%, 14%  /  Burst: 12%, 9%  /  Entrance: 6%, 3%",30,448,830,72,16,muted,23)
+ txt(p,"Each spin costs 60 earned coins. Duplicate rewards return 20 coins.",30,525,820,45,16,muted,23)
+end
+showRanks=function()
+ local p=popup("RANKED LEADERBOARD","Top 20 players by ranked Elo")
+ txt(p,"YOUR RATING  /  "..profile.elo,30,105,800,40,22,lime,23)
+ local ok,rows=pcall(function() return profileRemote:InvokeServer("leaderboard") end)
+ if not ok or type(rows)~="table" or #rows==0 then
+  txt(p,"No ranked results yet.",30,165,800,50,19,muted,23); return
+ end
+ for n,row in ipairs(rows) do
+  local x=30+math.floor((n-1)/10)*420; local y=151+((n-1)%10)*44
+  txt(p,string.format("%02d   %s   ·   %d",n,row.name,row.elo),x,y,395,40,17,white,23)
+ end
+end
+showDaily=function()
+ local p=popup("DAILY REWARDS","Daily login gives 25 coins. Goals reset at midnight UTC.")
+ local data=profile.daily
+ for n,g in ipairs({{"games","Complete a game",1,20},{"captures","Capture pieces",3,15},
+  {"checks","Give checks",2,15},{"wins","Win a game",1,25}}) do
+  local count=data[g[1]] or 0
+  card(p,g[2],math.min(count,g[3]).." / "..g[3].."  ·  "..g[4].." coins"..(data.claimed[g[1]] and "  ·  Claimed" or ""),
+   30+((n-1)%2)*420,115+math.floor((n-1)/2)*120,400,105,C(49+n*6,43,88),function() end)
+ end
+ txt(p,"Ranked games count toward goals. Completed bot games count up to three times daily.",30,390,820,65,18,muted,23)
+ button(p,"Open phonk player",30,480,250,55,musicMenu,panel,23)
+end
+
+local rail=box(stage,UDim2.fromOffset(166,710),UDim2.fromOffset(8,5),ink,3); rail.BackgroundTransparency=1
+txt(rail,"VESPER",8,6,155,43,30,lime,4,Enum.Font.GothamBlack)
+txt(rail,"CHESS",8,42,155,34,25,white,4,Enum.Font.GothamBlack)
+local nav={{"Music",musicMenu},{"Inventory",showInventory},{"Shop",showShop},{"Ranks",showRanks},{"Tutorial",showGuide},{"Settings",settingsMenu}}
+for n,item in ipairs(nav) do button(rail,item[1],4,100+(n-1)*60,154,49,item[2],n==1 and C(72,42,112) or panel,4) end
+-- Position evaluation is independent of the cinematic score.
+local evalTrack=box(stage,UDim2.fromOffset(10,576),UDim2.fromOffset(174,70),C(42,38,61),9)
+corner(evalTrack,5); stroke(evalTrack,edge,.1)
+local evalWhite=box(evalTrack,UDim2.fromScale(1,.5),UDim2.fromScale(0,.5),C(232,239,215),10); corner(evalWhite,5)
+local evalPanel=box(rail,UDim2.fromOffset(154,105),UDim2.fromOffset(4,469),panel,4); corner(evalPanel,12); stroke(evalPanel,edge,.3)
+txt(evalPanel,"POSITION AURA",9,2,140,24,14,lime,5)
+local evalText=txt(evalPanel,"0.00",9,27,140,28,20,white,5)
+local evalSide=txt(evalPanel,"Equal position",9,54,140,20,12,muted,5)
+button(evalPanel,"Highlights",8,77,138,24,showAura,C(56,42,91),6)
+local evaluatedBoard,evaluatedSide,evaluatedScore=nil,nil,0
+local function updateAnalysis()
+ if evaluatedBoard~=b or evaluatedSide~=side then
+  evaluatedBoard=b; evaluatedSide=side
+  local moves=legal(b,side,rights,ep)
+  if #moves==0 then evaluatedScore=check(b,side) and -side*10000 or 0
+  else
+   local static=evaluate(b,1); local best=-math.huge
+   for _,m in ipairs(moves) do
+    local n=apply(b,m)
+    local score=evaluate(n,side)
+    if score&gt;best then best=score end
+   end
+   evaluatedScore=math.floor(static*.65+best*side*.35+.5)
+  end
+ end
+ local score=evaluatedScore
+ local fraction=1/(1+math.exp(-math.clamp(score,-3000,3000)/480))
+ local top=flip and 0 or 1-fraction
+ anim(evalWhite,.3,{Size=UDim2.fromScale(1,fraction),Position=UDim2.fromScale(0,top)})
+ evalText.Text=math.abs(score)&gt;=9000 and (score&gt;0 and "+M" or "−M") or string.format("%+.2f",score/100)
+ evalSide.Text=math.abs(score)&lt;35 and "Equal position" or (score&gt;0 and "White advantage" or "Black advantage")
+ evalText.TextColor3=score&gt;=0 and white or pink
+end
+
+local rating=txt(rail,"",8,575,150,70,19,lime,4)
+local name=txt(rail,player.DisplayName,8,645,150,42,15,muted,4)
+local top=box(stage,UDim2.fromOffset(576,48),UDim2.fromOffset(192,12),panel,3); corner(top,12); stroke(top,edge,.25)
+txt(top,"BLACK",12,0,70,48,14,pink,4)
+local topTrack=txt(top,"",85,0,325,48,17,white,4)
+button(top,"▶",522,5,42,38,musicMenu,C(52,45,82),4)
+local bars={}
+for n=1,12 do
+ local bar=box(top,UDim2.fromOffset(4,8),UDim2.fromOffset(424+(n-1)*7,20),pink,4); corner(bar,3); bars[n]=bar
+end
+local bottom=box(stage,UDim2.fromOffset(576,45),UDim2.fromOffset(192,656),panel,3); corner(bottom,12); stroke(bottom,edge,.25)
+txt(bottom,"WHITE",12,0,70,45,14,cyan,4)
+local bottomTrack=txt(bottom,"",85,0,350,45,17,white,4)
+refreshTrackLabels=function()
+ local t=tracks[activeTrack]; local label=t.name.."  /  "..t.bpm.." BPM"
+ topTrack.Text=label; bottomTrack.Text=label
+end
+refreshTrackLabels()
+button(bottom,"▶",522,4,42,37,musicMenu,C(52,45,82),4)
+local right=box(stage,UDim2.fromOffset(316,690),UDim2.fromOffset(782,15),ink,3); right.BackgroundTransparency=1
+local homePanel=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); homePanel.BackgroundTransparency=1
+txt(homePanel,"MAIN MENU",0,5,310,43,27,lime,4,Enum.Font.GothamBlack)
+txt(homePanel,"Choose your next match",1,48,300,33,15,muted,4,Enum.Font.GothamMedium)
+card(homePanel,"PLAY","Ranked, bots and time controls",0,92,310,128,C(85,124,42),showModes,5)
+card(homePanel,"Challenge","Play with a friend",0,232,310,105,C(96,53,144),function()
+ local p=popup("PLAY TOGETHER","Choose a local game or invite a player in this server")
+ button(p,"Local two players",30,120,260,58,function() begin("local") end,panel,23)
+ local y=205
+ for _,other in ipairs(Players:GetPlayers()) do if other~=player then
+  button(p,"Invite "..other.DisplayName,30,y,400,50,function() remote:FireServer("invite",other.UserId); closeModal() end,panel,23); y+=56
+ end end
+ if y==205 then txt(p,"No other players are in this server yet.",30,210,760,55,20,muted,23) end
+end,2)
+card(homePanel,"Play a bot","Eight target ratings",0,349,310,105,C(47,72,137),showModes,6)
+card(homePanel,"Daily challenges","View today's goals",0,466,310,98,C(71,53,101),showDaily,3)
+button(homePanel,"Training room",0,580,310,54,showGuide,panel,4)
+local hud=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); hud.BackgroundTransparency=1
+txt(hud,"MATCH",8,5,300,45,28,lime,4,Enum.Font.GothamBlack)
+local turn=txt(hud,"",8,53,300,42,19,white,4)
+local clockText=txt(hud,"",8,99,300,45,23,cyan,4)
+local moves=txt(hud,"",8,160,295,350,16,muted,4,Enum.Font.GothamMedium); moves.TextYAlignment=Enum.TextYAlignment.Top
+button(hud,"New game",0,535,145,48,function()
+ local p=popup("NEW GAME","Leave the current game and return to the main menu?")
+ button(p,"Return to menu",30,125,250,55,function() reset("home") end,C(75,101,46),23)
+ button(p,"Continue game",300,125,250,55,closeModal,panel,23)
+end,panel,4)
+button(hud,"Flip board",160,535,150,48,function() flip=not flip; render() end,panel,4)
+button(hud,"Draw",0,592,145,44,function() if mode=="online" then remote:FireServer("draw") end end,panel,4)
+button(hud,"Resign",160,592,150,44,function()
+ if mode=="online" then
+  local p=popup("RESIGN","Resign this ranked game?")
+  button(p,"Resign",30,130,220,55,function() closeModal(); remote:FireServer("resign") end,C(125,48,75),23)
+  button(p,"Cancel",270,130,220,55,closeModal,panel,23)
+ end
+end,panel,4)
+updateHUD=function()
+ local home=mode=="home" or searching
+ homePanel.Visible=home; hud.Visible=not home
+ rating.Text="RATING\n"..tostring(profile.elo or 1200).." ELO"
+ turn.Text=(side==1 and "White" or "Black").." to move"..(check(b,side) and "  •  Check" or "")
+ clockText.Text=mode=="online" and (clock(clocks[1]).."  /  "..clock(clocks[2])) or (mode=="bot" and ("Bot  /  "..botRatings[level].." Elo") or "Local match")
+ local lines={"MOVE HISTORY",""}
+ for n,h in ipairs(history) do
+  local row=math.floor((n-1)/2)+1
+  local str=notation(h.move.a).."–"..notation(h.move.z)
+  if n%2==1 then table.insert(lines,row..".  "..str) else lines[#lines]=lines[#lines].."    "..str end
+ end
+ local first=math.max(1,#lines-15); moves.Text=table.concat(lines,"\n",first,#lines)
+end
+render=function() paint(); if updateHUD then updateHUD() end; updateAnalysis() end
+local function onRemote(kind,a,z,promo)
+ if kind=="invite" then
+  local p=popup("CHESS CHALLENGE",tostring(a).." invited you to an unrated game")
+  button(p,"Accept",30,125,230,58,function() closeModal(); remote:FireServer("accept") end,C(65,98,44),23)
+  button(p,"Decline",280,125,230,58,function() closeModal(); remote:FireServer("decline") end,panel,23)
+ elseif kind=="start" then
+  closeModal(); searching=false; mode="online"; onlineColor=a; flip=a==-1; side=1; b=start(); rights=newRights(); ep=nil
+  cinemaReset(); selected=nil; last=nil; history={}; gameFinished=false; clocks={z,z}; render()
+ elseif kind=="move" and mode=="online" then
+  for _,m in ipairs(legal(b,side,rights,ep)) do if m.a==a and m.z==z then
+   m.promo=promo; local before=b; local p=b[a]; local capture=b[z]~=0 or m.ep
+   table.insert(history,{b=copy(b),side=side,rights=rights,ep=ep,move=m})
+   b=apply(b,m); rights=nextRights(rights,m,p); ep=m.double and (a+z)/2 or nil; last=m; selected=nil; side=-side
+   cinemaMove(before,m,p,b,side,rights,ep)
+   render(); animateMove(m,p,capture); break
+  end end
+ elseif kind=="queueError" then
+  reset("home"); local p=popup("MATCHMAKING",tostring(a)); button(p,"Close",30,130,200,50,closeModal,panel,23)
+ elseif kind=="drawOffer" then
+  local p=popup("DRAW OFFER","Your opponent offers a draw.")
+  button(p,"Accept",30,130,220,55,function() closeModal(); remote:FireServer("draw") end,panel,23)
+  button(p,"Decline",270,130,220,55,closeModal,panel,23)
+ elseif kind=="clock" and mode=="online" then clocks={a,z}; updateHUD()
+ elseif kind=="end" then
+  mode="review"; searching=false; gameFinished=true
+  task.spawn(function() request("load"); updateHUD() end)
+  local message=tostring(a); local winner=message:find("White wins",1,true) and 1 or message:find("Black wins",1,true) and -1 or 0
+  cinemaFinish(winner,function()
+   local p=popup("MATCH ENDED","Match result")
+   txt(p,message,30,115,800,65,27,white,23)
+   button(p,"Main menu",30,215,250,55,function() reset("home") end,C(65,98,44),23)
+   button(p,"Review board",300,215,250,55,closeModal,panel,23)
+  end)
+ end
+end
+render()
+task.spawn(function()
+ remote=remote or RS:WaitForChild("VesperMatch",30)
+ if remote then remote.OnClientEvent:Connect(onRemote) end
+ profileRemote=profileRemote or RS:WaitForChild("VesperProfile",30)
+ if profileRemote and request("load") then
+  editStyle=profile.cinema or 2; selectTrack(profile.track or 1,false); render()
+ end
+ if remote then remote:FireServer("sync") end
+end)
+if audioId&gt;0 then setMusic(true) end
+Run.RenderStepped:Connect(function()
+ local t=os.clock()*trackBpm()/60*math.pi*2*sound.PlaybackSpeed
+ for n,bar in ipairs(bars) do
+  local h=5+math.floor((math.sin(t+n*.8)+1)*8*(1-math.abs(n-6)/17))
+  bar.Size=UDim2.fromOffset(4,h); bar.Position=UDim2.fromOffset(424+(n-1)*7,24-h/2)
+ end
+end)
+
+</ProtectedString>
+    </Properties>
+   </Item>
+  </Item>
+ </Item>
+</roblox>
