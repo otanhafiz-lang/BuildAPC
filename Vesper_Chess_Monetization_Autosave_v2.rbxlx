@@ -215,7 +215,69 @@ local function today() return os.date("!%Y-%m-%d") end
 local function dayGoals() return {games=0,captures=0,checks=0,wins=0,bots=0,claimed={}} end
 local function freshProfile()
  return {coins=100,elo=1200,owned={1,4,7,10},board=1,trail=1,burst=1,entrance=1,
-  cinema=2,track=1,favorites={},favRewards={},day="",daily=dayGoals(),mastery={0,0,0,0,0,0}}
+  cinema=2,track=1,favorites={},favRewards={},day="",daily=dayGoals(),mastery={0,0,0,0,0,0},streak=0,lastLoginDay="",loginClaimed=false,lastLoginReward=0}
+end
+local function safeInteger(value,defaultValue,minimum,maximum)
+ if type(value)~="number" or value~=value then return defaultValue end
+ return math.clamp(math.floor(value),minimum,maximum)
+end
+local function normalizeProfile(q)
+ q.coins=safeInteger(q.coins,100,0,1000000000)
+ q.elo=safeInteger(q.elo,1200,100,10000)
+ q.board=safeInteger(q.board,1,1,3)
+ q.trail=safeInteger(q.trail,1,1,3)
+ q.burst=safeInteger(q.burst,1,1,3)
+ q.entrance=safeInteger(q.entrance,1,1,3)
+ q.cinema=safeInteger(q.cinema,2,0,2)
+ q.track=safeInteger(q.track,1,1,30)
+ local owned,seen={},{}
+ for _,id in ipairs(type(q.owned)=="table" and q.owned or {1,4,7,10}) do
+  if type(id)=="number" and id%1==0 and id&gt;=1 and id&lt;=12 and not seen[id] then
+   seen[id]=true; table.insert(owned,id)
+  end
+ end
+ for _,id in ipairs({1,4,7,10}) do if not seen[id] then table.insert(owned,id) end end
+ q.owned=owned
+ for _,field in ipairs({"favorites","favRewards"}) do
+  local clean={}
+  if type(q[field])=="table" then
+   for key,value in pairs(q[field]) do
+    local id=tonumber(key)
+    if id and id%1==0 and id&gt;=1 and id&lt;=30 and value==true then clean[tostring(id)]=true end
+   end
+  end
+  q[field]=clean
+ end
+ if type(q.daily)~="table" then q.daily=dayGoals() end
+ for _,field in ipairs({"games","captures","checks","wins","bots"}) do
+  q.daily[field]=safeInteger(q.daily[field],0,0,1000000)
+ end
+ if type(q.daily.claimed)~="table" then q.daily.claimed={} end
+ local claims={}
+ for _,field in ipairs({"games","captures","checks","wins"}) do claims[field]=q.daily.claimed[field]==true end
+ q.daily.claimed=claims
+ if type(q.mastery)~="table" then q.mastery={0,0,0,0,0,0} end
+ for i=1,6 do q.mastery[i]=safeInteger(q.mastery[i],0,0,1000000) end
+ if type(q.day)~="string" then q.day="" end
+ if q.lastRoll~=nil then q.lastRoll=safeInteger(q.lastRoll,0,1,12) end
+ q.lastDuplicate=q.lastDuplicate==true
+ q.streak=safeInteger(q.streak,0,0,7)
+ if type(q.lastLoginDay)~="string" then q.lastLoginDay="" end
+ q.loginClaimed=q.loginClaimed==true
+ q.lastLoginReward=safeInteger(q.lastLoginReward,0,0,120)
+ q.stats=type(q.stats)=="table" and q.stats or {}
+ for _,field in ipairs({"played","wins","losses","draws","currentStreak","bestStreak"}) do
+  q.stats[field]=safeInteger(q.stats[field],0,0,10000000)
+ end
+ q.stats.history=type(q.stats.history)=="table" and q.stats.history or {}
+ while #q.stats.history&gt;20 do table.remove(q.stats.history) end
+ q.achievements=type(q.achievements)=="table" and q.achievements or {}
+ local unlocked={}
+ for id=1,8 do unlocked[tostring(id)]=q.achievements[tostring(id)]==true end
+ q.achievements=unlocked
+ q.activeTitle=safeInteger(q.activeTitle,0,0,8)
+ if q.activeTitle&gt;0 and not q.achievements[tostring(q.activeTitle)] then q.activeTitle=0 end
+ return q
 end
 local function loadProfile(p)
  if profiles[p] then return profiles[p] end
@@ -235,8 +297,13 @@ local function loadProfile(p)
   local b,elo=pcall(function() return oldRatings:GetAsync(key) end)
   if b and type(elo)=="number" then q.elo=elo end
  end
- if q.day~=today() then
-  q.day=today(); q.daily=dayGoals(); q.coins+=25; q.loginBonus=25
+ q=normalizeProfile(q)
+ if q.day~=today() then q.day=today(); q.daily=dayGoals() end
+ local currentDay=today()
+ if q.lastLoginDay~=currentDay then
+  local yesterday=os.date("!%Y-%m-%d",os.time()-86400)
+  q.streak=q.lastLoginDay==yesterday and math.min((q.streak or 0)+1,7) or 1
+  q.lastLoginDay=currentDay; q.loginClaimed=false; q.lastLoginReward=0
  end
  profiles[p]=q; loading[p]=nil
  return q
@@ -276,12 +343,52 @@ end
 local goals={{key="games",target=1,reward=20},{key="captures",target=3,reward=15},
  {key="checks",target=2,reward=15},{key="wins",target=1,reward=25}}
 local function refreshDay(q)
- if q.day~=today() then q.day=today(); q.daily=dayGoals(); q.coins+=25; q.loginBonus=25 end
+ local currentDay=today()
+ if q.day~=currentDay then q.day=currentDay; q.daily=dayGoals() end
+ if q.lastLoginDay~=currentDay then
+  local yesterday=os.date("!%Y-%m-%d",os.time()-86400)
+  q.streak=q.lastLoginDay==yesterday and math.min((q.streak or 0)+1,7) or 1
+  q.lastLoginDay=currentDay; q.loginClaimed=false; q.lastLoginReward=0
+ end
 end
+local achievements={
+ {id=1,name="First Steps",desc="Play your first match",field="played",target=1,reward=25,title="Rookie"},
+ {id=2,name="Regular Player",desc="Complete 10 matches",field="played",target=10,reward=50,title="Regular"},
+ {id=3,name="Chess Veteran",desc="Complete 50 matches",field="played",target=50,reward=150,title="Veteran"},
+ {id=4,name="First Victory",desc="Win your first match",field="wins",target=1,reward=40,title="Winner"},
+ {id=5,name="Rising Star",desc="Win 10 matches",field="wins",target=10,reward=100,title="Rising Star"},
+ {id=6,name="Champion",desc="Win 25 matches",field="wins",target=25,reward=250,title="Champion"},
+ {id=7,name="On Fire",desc="Reach a 3-win streak",field="bestStreak",target=3,reward=75,title="On Fire"},
+ {id=8,name="Unstoppable",desc="Reach a 5-win streak",field="bestStreak",target=5,reward=150,title="Unstoppable"},
+}
 local function recordGame(p,stats)
  local q=loadProfile(p); refreshDay(q)
  q.daily.games+=1; q.daily.captures+=stats.captures or 0; q.daily.checks+=stats.checks or 0
  if stats.win then q.daily.wins+=1 end
+ q.stats=type(q.stats)=="table" and q.stats or {}
+ local st=q.stats
+ st.played=safeInteger(st.played,0,0,10000000)+1
+ st.wins=safeInteger(st.wins,0,0,10000000)+(stats.win and 1 or 0)
+ st.losses=safeInteger(st.losses,0,0,10000000)+(stats.loss and 1 or 0)
+ st.draws=safeInteger(st.draws,0,0,10000000)+(stats.draw and 1 or 0)
+ st.currentStreak=safeInteger(st.currentStreak,0,0,1000000)
+ st.bestStreak=safeInteger(st.bestStreak,0,0,1000000)
+ if stats.win then st.currentStreak+=1; st.bestStreak=math.max(st.bestStreak,st.currentStreak)
+ elseif stats.loss then st.currentStreak=0 end
+ st.history=type(st.history)=="table" and st.history or {}
+ table.insert(st.history,1,{result=stats.win and "WIN" or stats.loss and "LOSS" or "DRAW",
+  mode=stats.mode or (stats.ranked and "RANKED" or "CASUAL"),ranked=stats.ranked==true,
+  elo=safeInteger(q.elo,1200,100,10000),captures=safeInteger(stats.captures,0,0,500),
+  checks=safeInteger(stats.checks,0,0,500),date=os.date("!%Y-%m-%d %H:%M")})
+ while #st.history&gt;20 do table.remove(st.history) end
+ q.achievements=type(q.achievements)=="table" and q.achievements or {}
+ for _,achievement in ipairs(achievements) do
+  local key=tostring(achievement.id)
+  if not q.achievements[key] and (st[achievement.field] or 0)&gt;=achievement.target then
+   q.achievements[key]=true
+   q.coins+=achievement.reward
+  end
+ end
  q.coins+=stats.ranked and (stats.win and 35 or 20) or 5
  for _,g in ipairs(goals) do
   if q.daily[g.key]&gt;=g.target and not q.daily.claimed[g.key] then
@@ -305,6 +412,12 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
  refreshDay(q)
  if action=="load" then
   local result=table.clone(q); q.loginBonus=nil; saveProfile(p); return result
+ elseif action=="claimDaily" then
+  if not q.loginClaimed then
+   local rewards={25,35,45,55,70,90,120}
+   local reward=rewards[q.streak or 1] or 25
+   q.coins+=reward; q.loginClaimed=true; q.lastLoginReward=reward
+  end
  elseif action=="leaderboard" then
   if rankCache and os.clock()-rankCache.at&lt;60 then return rankCache.rows end
   local rows={}
@@ -313,15 +426,26 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    for _,entry in ipairs(page) do
     local uid=tonumber(entry.key); local name=tostring(uid)
     if uid then local good,n=pcall(function() return Players:GetNameFromUserIdAsync(uid) end); if good then name=n end end
-    rows[#rows+1]={name=name,elo=entry.value}
+    local title=""
+     if uid then
+      local good,data=pcall(function() return collection:GetAsync("u"..uid) end)
+      if good and type(data)=="table" then
+       local names={[1]="Rookie",[2]="Regular",[3]="Veteran",[4]="Winner",[5]="Rising Star",[6]="Champion",[7]="On Fire",[8]="Unstoppable"}
+       local id=tonumber(data.activeTitle) or 0
+       if type(data.achievements)=="table" and data.achievements[tostring(id)]==true then title=names[id] or "" end
+      end
+     end
+     rows[#rows+1]={name=name,elo=entry.value,title=title}
    end
    rankCache={at=os.clock(),rows=rows}
   end
   return rows
- elseif action=="favorite" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=19 then
+ elseif action=="title" and type(a)=="number" and a%1==0 and a&gt;=0 and a&lt;=8 then
+  if a==0 or q.achievements[tostring(a)]==true then q.activeTitle=a end
+ elseif action=="favorite" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=30 then
   local key=tostring(a); q.favorites[key]=not q.favorites[key] or nil
   if q.favorites[key] and not q.favRewards[key] then q.favRewards[key]=true; q.coins+=15 end
- elseif action=="track" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=19 then q.track=a
+ elseif action=="track" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=30 then q.track=a
  elseif action=="cinema" and type(a)=="number" and a%1==0 and a&gt;=0 and a&lt;=2 then q.cinema=a
  elseif action=="equip" and catalogue[a] and owns(q,a) then
   local item=catalogue[a]; q[item.key]=item.value
@@ -338,20 +462,28 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
   local b=engine.start(); local r=engine.rights(); local ep=nil; local side=1
   local valid=true; local captures,checks=0,0
   for _,step in ipairs(a) do
-   if type(step)~="table" then valid=false; break end
+   if type(step)~="table" or type(step[1])~="number" or type(step[2])~="number"
+    or step[1]%1~=0 or step[2]%1~=0 or step[1]&lt;1 or step[1]&gt;64 or step[2]&lt;1 or step[2]&gt;64
+    or (step[3]~=nil and (type(step[3])~="number" or step[3]%1~=0 or not ({[2]=true,[3]=true,[4]=true,[5]=true})[step[3]])) then
+    valid=false; break
+   end
    local chosen
    for _,m in ipairs(engine.legal(b,side,r,ep)) do
     if m.a==step[1] and m.z==step[2] then chosen=m; break end
    end
    if not chosen then valid=false; break end
-   chosen.promo=step[3] or 5
-   local piece=b[chosen.a]; if b[chosen.z]~=0 or chosen.ep then captures+=1 end
+   local piece=b[chosen.a]
+   local promotes=math.floor((chosen.z-1)/8)==(side==1 and 0 or 7) and math.abs(piece)==1
+   if promotes and step[3]==nil then valid=false; break end
+   chosen.promo=promotes and step[3] or 5
+   if b[chosen.z]~=0 or chosen.ep then captures+=1 end
    b=engine.apply(b,chosen); r=engine.nextRights(r,chosen,piece)
    ep=chosen.double and (chosen.a+chosen.z)/2 or nil; side=-side
    if engine.check(b,side) then checks+=1 end
   end
   if valid and #engine.legal(b,side,r,ep)==0 then
-   q.daily.bots+=1; recordGame(p,{captures=captures,checks=checks,win=side==-1 and engine.check(b,side)})
+   q.daily.bots+=1; recordGame(p,{captures=captures,checks=checks,win=side==-1 and engine.check(b,side),
+    loss=side==1 and engine.check(b,side),draw=not engine.check(b,side),mode="BOT"})
   end
  end
  saveProfile(p); return q
@@ -437,8 +569,9 @@ local function finish(m,winner,reason,leaver)
  for i,p in ipairs(m.players) do
   matches[p]=nil
   local q=i==1 and qa or qb
-  local stats={captures=m.stats[i].captures,checks=m.stats[i].checks,win=winner==i,ranked=rated}
-  if rated then recordGame(p,stats) else saveProfile(p) end
+  local stats={captures=m.stats[i].captures,checks=m.stats[i].checks,win=winner==i,
+   loss=winner~=0 and winner~=i,draw=winner==0,ranked=rated,mode=rated and "RANKED" or "CASUAL"}
+  recordGame(p,stats)
   if p~=leaver then send(p,"end",(winner==1 and "White wins" or winner==2 and "Black wins" or "Draw").." / "..reason.." / Elo "..q.elo) end
  end
 end
@@ -450,7 +583,11 @@ local function start(a,b,c,rated)
   positions={},plies=0}
  m.positions[boardKey(board,1,rights,nil)]=1
  matches[a]=m; matches[b]=m; waiting[a]=nil; waiting[b]=nil; localQueue[a]=nil; localQueue[b]=nil
- send(a,"start",1,c.base,loadProfile(a).elo); send(b,"start",-1,c.base,loadProfile(b).elo)
+ local pa,pb=loadProfile(a),loadProfile(b)
+ local titleNames={[1]="Rookie",[2]="Regular",[3]="Veteran",[4]="Winner",[5]="Rising Star",[6]="Champion",[7]="On Fire",[8]="Unstoppable"}
+ local function equipped(q) return titleNames[q.activeTitle or 0] or "" end
+ send(a,"start",1,c.base,pa.elo,b.DisplayName,equipped(pb),a.DisplayName,equipped(pa))
+ send(b,"start",-1,c.base,pb.elo,a.DisplayName,equipped(pa),b.DisplayName,equipped(pb))
 end
 local function removeTicket(p)
  local w=waiting[p]; waiting[p]=nil; localQueue[p]=nil
@@ -715,7 +852,7 @@ local function button(p,t,x,y,w,h,fn,col,z)
  b.Activated:Connect(fn); registerTranslatable(b); return b
 end
 local bg=box(gui,UDim2.fromScale(1,1),UDim2.new(),ink)
-gradient(bg,C(29,21,53),C(8,13,27),32)
+local bgGradient=gradient(bg,C(29,21,53),C(8,13,27),32)
 local rng=Random.new(41)
 for n=1,75 do
  local x,y=rng:NextNumber(),rng:NextNumber(); local s=rng:NextInteger(1,3)
@@ -988,25 +1125,36 @@ game:GetService("MarketplaceService").PromptProductPurchaseFinished:Connect(func
  end
 end)
 local tracks={
-{name="Vesper Original",bpm=140,a=C(192,249,72),b=C(155,99,255),id=100858281238339},
-{name="Neon Gambit",bpm=142,a=C(99,230,255),b=C(185,90,255),id=0},
-{name="Obsidian Drive",bpm=136,a=C(164,122,255),b=C(243,65,134),id=0},
-{name="Silver Rook",bpm=148,a=C(184,233,255),b=C(91,143,255),id=0},
-{name="Crimson Tempo",bpm=154,a=C(255,71,117),b=C(255,154,85),id=0},
-{name="Midnight File",bpm=132,a=C(94,107,255),b=C(159,93,255),id=0},
-{name="Glass Knight",bpm=144,a=C(113,255,240),b=C(71,168,255),id=0},
-{name="Velvet Check",bpm=138,a=C(255,105,190),b=C(166,117,255),id=0},
-{name="Static Castle",bpm=152,a=C(109,255,137),b=C(36,218,207),id=0},
-{name="Solar Pin",bpm=146,a=C(255,213,93),b=C(255,120,88),id=0},
-{name="Polar Bishop",bpm=134,a=C(139,185,255),b=C(183,248,255),id=0},
-{name="Queen Circuit",bpm=156,a=C(248,94,255),b=C(119,92,255),id=0},
-{name="Rift Opening",bpm=150,a=C(255,86,86),b=C(217,129,255),id=0},
-{name="Lunar Fork",bpm=140,a=C(164,255,237),b=C(123,130,255),id=0},
-{name="Amber Endgame",bpm=130,a=C(255,184,76),b=C(255,107,155),id=0},
-{name="Hyper Tempo",bpm=162,a=C(215,255,77),b=C(56,226,255),id=0},
-{name="Ghost Pawn",bpm=136,a=C(186,155,255),b=C(93,116,233),id=0},
-{name="Prism Mate",bpm=148,a=C(255,119,212),b=C(102,245,255),id=0},
-{name="Final Rank",bpm=158,a=C(197,255,88),b=C(255,77,143),id=0}
+{name="Vesper Original",bpm=140,a=C(192,249,72),b=C(155,99,255),id=100858281238339,fx="pulse-core"},
+{name="Neon Gambit",bpm=142,a=C(99,230,255),b=C(185,90,255),id=0,fx="neon-lattice"},
+{name="Obsidian Drive",bpm=136,a=C(164,122,255),b=C(243,65,134),id=0,fx="void-rings"},
+{name="Silver Rook",bpm=148,a=C(184,233,255),b=C(91,143,255),id=0,fx="rook-satellites"},
+{name="Crimson Tempo",bpm=154,a=C(255,71,117),b=C(255,154,85),id=0,fx="ruby-shards"},
+{name="Midnight File",bpm=132,a=C(94,107,255),b=C(159,93,255),id=0,fx="midnight-echo"},
+{name="Glass Knight",bpm=144,a=C(113,255,240),b=C(71,168,255),id=0,fx="glacier-wave"},
+{name="Velvet Check",bpm=138,a=C(255,105,190),b=C(166,117,255),id=0,fx="velvet-petals"},
+{name="Static Castle",bpm=152,a=C(109,255,137),b=C(36,218,207),id=0,fx="static-glitch"},
+{name="Solar Pin",bpm=146,a=C(255,213,93),b=C(255,120,88),id=0,fx="solar-burst"},
+{name="Polar Bishop",bpm=134,a=C(139,185,255),b=C(183,248,255),id=0,fx="frost-orbit"},
+{name="Queen Circuit",bpm=156,a=C(248,94,255),b=C(119,92,255),id=0,fx="royal-crown"},
+{name="Rift Opening",bpm=150,a=C(255,86,86),b=C(217,129,255),id=0,fx="rift-bolts"},
+{name="Lunar Fork",bpm=140,a=C(164,255,237),b=C(123,130,255),id=0,fx="lunar-spiral"},
+{name="Amber Endgame",bpm=130,a=C(255,184,76),b=C(255,107,155),id=0,fx="amber-bloom"},
+{name="Hyper Tempo",bpm=162,a=C(215,255,77),b=C(56,226,255),id=0,fx="hyper-strike"},
+{name="Ghost Pawn",bpm=136,a=C(186,155,255),b=C(93,116,233),id=0,fx="afterimage"},
+{name="Prism Mate",bpm=148,a=C(255,119,212),b=C(102,245,255),id=0,fx="prism-star"},
+{name="Final Rank",bpm=158,a=C(197,255,88),b=C(255,77,143),id=0,fx="final-constellation"},
+{name="Turbo Check",bpm=164,a=C(255,74,74),b=C(255,205,80),id=0,fx="turbo-splinters"},
+{name="Phantom File",bpm=138,a=C(145,137,255),b=C(70,225,235),id=0,fx="phantom-trail"},
+{name="Bass Cathedral",bpm=128,a=C(255,130,70),b=C(180,80,255),id=0,fx="cathedral-pulse"},
+{name="Voltage Rush",bpm=168,a=C(190,255,65),b=C(50,210,255),id=0,fx="voltage-arcs"},
+{name="Nocturne Rook",bpm=134,a=C(100,105,190),b=C(220,220,255),id=0,fx="nocturne-orbit"},
+{name="Cherry Drift",bpm=150,a=C(255,70,120),b=C(255,180,205),id=0,fx="cherry-flurry"},
+{name="Deep Sector",bpm=132,a=C(65,100,170),b=C(75,230,210),id=0,fx="deep-current"},
+{name="Overdrive Mate",bpm=172,a=C(255,225,65),b=C(255,85,65),id=0,fx="overdrive-detonation"},
+{name="Violet Engine",bpm=146,a=C(170,80,255),b=C(90,220,255),id=0,fx="violet-vortex"},
+{name="Blackout Tempo",bpm=160,a=C(225,235,255),b=C(95,95,125),id=0,fx="blackout-corruption"},
+{name="Royal Frequency",bpm=142,a=C(255,195,85),b=C(170,115,255),id=0,fx="royal-signet"},
 }
 
 local activeTrack=1
@@ -1027,6 +1175,37 @@ end
 -- Layered board frame and square coordinates.
 local rim=box(stage,UDim2.fromOffset(592,592),UDim2.fromOffset(184,62),C(43,41,75),2); corner(rim,12); stroke(rim,C(105,98,150),.15)
 local board=box(stage,UDim2.fromOffset(576,576),UDim2.fromOffset(192,70),ink,3)
+-- Persistent central vortex: its palette and motion are driven by the selected track.
+local vortex=box(stage,UDim2.fromOffset(190,190),UDim2.fromOffset(385,263),ink,9)
+vortex.BackgroundTransparency=1
+local vortexRings={}
+for n=1,4 do
+ local diameter=42+n*34
+ local ring=box(vortex,UDim2.fromOffset(diameter,diameter),UDim2.fromOffset((190-diameter)/2,(190-diameter)/2),ink,9)
+ ring.BackgroundTransparency=1; corner(ring,100)
+ local outline=Instance.new("UIStroke"); outline.Color=n%2==0 and C(192,249,72) or C(155,99,255)
+ outline.Thickness=n==1 and 2.5 or 1.5; outline.Transparency=.52+n*.07; outline.Parent=ring
+ vortexRings[n]=ring
+end
+local vortexCore=box(vortex,UDim2.fromOffset(28,28),UDim2.fromOffset(81,81),C(192,249,72),10)
+vortexCore.BackgroundTransparency=.72; corner(vortexCore,20)
+local vortexSpokes={}
+for n=1,16 do
+ local spoke=box(vortex,UDim2.fromOffset(3,n%2==0 and 22 or 14),UDim2.fromOffset(93,9),n%2==0 and C(192,249,72) or C(155,99,255),10)
+ spoke.BackgroundTransparency=.55; corner(spoke,3); spoke.AnchorPoint=Vector2.new(.5,.5)
+ spoke.Position=UDim2.fromOffset(95,95); spoke.Rotation=(n-1)*22.5
+ vortexSpokes[n]=spoke
+end
+local function updateVortex()
+ local t=tracks[activeTrack]; if not t then return end
+ for n,ring in ipairs(vortexRings) do
+  local outline=ring:FindFirstChildOfClass("UIStroke")
+  if outline then outline.Color=n%2==0 and t.a or t.b end
+ end
+ vortexCore.BackgroundColor3=t.a
+ for n,spoke in ipairs(vortexSpokes) do spoke.BackgroundColor3=n%2==0 and t.a or t.b end
+end
+updateVortex()
 local tiles={}; local pieces={}; local rendered={}
 for i=1,64 do
  local x,y=pos(i); local tile=box(board,UDim2.fromOffset(72,72),UDim2.fromOffset(x,y),ink,3); tiles[i]=tile
@@ -1453,17 +1632,22 @@ showGuide=function()
   button(p,"Return to board",30,465,250,55,closeModal,panel,23)
 end
 local function setMusic(on)
- local id=tracks[activeTrack].id
- musicOn=on and id&gt;0
- if musicOn then sound.SoundId="rbxassetid://"..id; sound:Play() else sound:Stop() end
+ local id=tracks[activeTrack] and tracks[activeTrack].id or 0
+ if not on or id&lt;=0 then musicOn=false; sound:Stop(); return false end
+ sound:Stop(); sound.SoundId="rbxassetid://"..tostring(id)
+ local ok=pcall(function() sound:Play() end)
+ musicOn=ok
+ if not ok then sound:Stop() end
+ return musicOn
 end
 local function selectTrack(n,save)
  if not tracks[n] then return end
  activeTrack=n
+ if updateVortex then updateVortex() end
  if refreshTrackLabels then refreshTrackLabels() end
  sound:Stop(); sound.SoundId=""
  if tracks[n].id&gt;0 then sound.SoundId="rbxassetid://"..tracks[n].id end
- setMusic(true)
+ if tracks[n].id&gt;0 then setMusic(true) else setMusic(false) end
  if save then task.spawn(function() request("track",n) end) end
 end
 local function disc(p,x,y,col,secondary,seed)
@@ -1485,12 +1669,12 @@ local function musicMenu()
  local t=tracks[activeTrack]
  disc(p,32,110,t.a,t.b,activeTrack)
  txt(p,t.name,195,110,460,43,27,white,23,Enum.Font.GothamBlack)
- txt(p,t.bpm.." BPM  /  "..(t.id&gt;0 and "Audio linked" or "Audio awaiting upload"),195,153,490,35,16,muted,23)
- button(p,musicOn and "Pause" or "Play",195,199,125,48,function() setMusic(not musicOn); musicMenu() end,panel,23)
+ txt(p,t.bpm.." BPM  /  "..(t.id&gt;0 and "Audio linked" or "Audio pending").."  /  "..string.upper(t.fx),195,153,620,35,14,muted,23)
+ button(p,t.id&gt;0 and (musicOn and "Pause" or "Play") or "Audio pending",195,199,125,48,function() if t.id&gt;0 then setMusic(not musicOn); musicMenu() end end,panel,23)
  button(p,profile.favorites[tostring(activeTrack)] and "★ Favorited" or "☆ Favorite +15",330,199,190,48,function()
   if request("favorite",activeTrack) then musicMenu() end
  end,panel,23)
- txt(p,"PLAYLIST  /  "..musicPage.." OF 4",30,266,500,32,18,cyan,23)
+ txt(p,"PLAYLIST  /  "..musicPage.." OF 6",30,266,500,32,18,cyan,23)
  for j=1,5 do
   local n=(musicPage-1)*5+j; local track=tracks[n]
   if track then
@@ -1502,26 +1686,81 @@ local function musicMenu()
   end
  end
  button(p,"‹ Previous",30,525,180,46,function() musicPage=math.max(1,musicPage-1); musicMenu() end,panel,23)
- button(p,"Next ›",220,525,180,46,function() musicPage=math.min(4,musicPage+1); musicMenu() end,panel,23)
+ button(p,"Next ›",220,525,180,46,function() musicPage=math.min(6,musicPage+1); musicMenu() end,panel,23)
 end
+local fxProfiles={
+ pulse-core={kind="pulse",count=12,spread=1,spin=0},
+ neon-lattice={kind="neon",count=10,spread=1.12,spin=12},
+ void-rings={kind="rings",count=4,spread=1.08,spin=18},
+ rook-satellites={kind="orbit",count=12,spread=1.15,spin=26},
+ ruby-shards={kind="shards",count=11,spread=1.18,spin=38},
+ midnight-echo={kind="ghost",count=7,spread=1.12,spin=8},
+ glacier-wave={kind="wave",count=13,spread=1.22,spin=16},
+ velvet-petals={kind="petals",count=10,spread=1.1,spin=24},
+ static-glitch={kind="glitch",count=17,spread=1.25,spin=42},
+ solar-burst={kind="burst",count=19,spread=1.2,spin=0},
+ frost-orbit={kind="orbit",count=9,spread=0.92,spin=52},
+ royal-crown={kind="crown",count=11,spread=1.14,spin=0},
+ rift-bolts={kind="lightning",count=9,spread=1.26,spin=34},
+ lunar-spiral={kind="spiral",count=14,spread=1.08,spin=48},
+ amber-bloom={kind="petals",count=9,spread=0.96,spin=66},
+ hyper-strike={kind="lightning",count=13,spread=1.34,spin=15},
+ afterimage={kind="ghost",count=8,spread=1.28,spin=32},
+ prism-star={kind="star",count=12,spread=1.16,spin=9},
+ final-constellation={kind="star",count=15,spread=1.3,spin=27},
+ turbo-splinters={kind="shards",count=15,spread=1.36,spin=56},
+ phantom-trail={kind="ghost",count=10,spread=1.05,spin=70},
+ cathedral-pulse={kind="rings",count=5,spread=1.34,spin=12},
+ voltage-arcs={kind="lightning",count=15,spread=1.18,spin=64},
+ nocturne-orbit={kind="orbit",count=14,spread=0.88,spin=84},
+ cherry-flurry={kind="petals",count=13,spread=1.24,spin=36},
+ deep-current={kind="wave",count=15,spread=1.32,spin=54},
+ overdrive-detonation={kind="burst",count=22,spread=1.42,spin=22},
+ violet-vortex={kind="spiral",count=17,spread=1.2,spin=76},
+ blackout-corruption={kind="glitch",count=20,spread=1.4,spin=88},
+ royal-signet={kind="crown",count=14,spread=1.28,spin=42}
+}
 moveSoundEffect=function(square)
  if editStyle==0 then return end
- local track=tracks[activeTrack]; local x,y=pos(square); x+=228; y+=106
- local effect=box(stage,UDim2.fromOffset(1,1),UDim2.fromOffset(x,y),track.a,13); effect.BackgroundTransparency=1
- local count=8+activeTrack%7
- for n=1,count do
-  local angle=(n/count*2*math.pi)+(activeTrack*.19)
-  local radius=34+(n*activeTrack%5)*9
-  local col=n%2==0 and track.a or track.b
-  local size=4+activeTrack%4
-  local part=box(effect,UDim2.fromOffset(size,size),UDim2.new(),col,14)
-  local style=activeTrack%3
-  if style==0 then part.Rotation=45
-  elseif style==1 then corner(part,8)
-  else part.Size=UDim2.fromOffset(size*2,2); part.Rotation=math.deg(angle) end
-  anim(part,.42,{Position=UDim2.fromOffset(math.cos(angle)*radius,math.sin(angle)*radius),BackgroundTransparency=1})
+ local track=tracks[activeTrack]; if not track then return end
+ local x,y=pos(square); x+=228; y+=106
+ local effect=box(stage,UDim2.fromOffset(2,2),UDim2.fromOffset(x,y),track.a,13); effect.BackgroundTransparency=1
+ local profile=fxProfiles[track.fx] or {}
+ local kind=profile.kind or "pulse"
+ local count=profile.count or 10
+ local spread=profile.spread or 1
+ local spin=profile.spin or 0
+ local function piece(w,h,color,px,py,rotation,roundness)
+  local part=box(effect,UDim2.fromOffset(w,h),UDim2.fromOffset(0,0),color,14)
+  part.AnchorPoint=Vector2.new(.5,.5); part.Rotation=(rotation or 0)+spin
+  if roundness then corner(part,roundness) end
+  anim(part,.48,{Position=UDim2.fromOffset(px*spread,py*spread),BackgroundTransparency=1,Rotation=(rotation or 0)+spin+(kind=="glitch" and 90 or 35)})
  end
- task.delay(.48,function() effect:Destroy() end)
+ if kind=="rings" or kind=="pulse" then
+  for n=1,(kind=="rings" and 3 or 2) do
+   local d=(20+n*18)*spread; local ring=box(effect,UDim2.fromOffset(8,8),UDim2.fromOffset(0,0),track.a,14)
+   ring.BackgroundTransparency=1; corner(ring,30); stroke(ring,n%2==0 and track.b or track.a,.08)
+   anim(ring,.48,{Size=UDim2.fromOffset(d,d),Position=UDim2.fromOffset(-d/2,-d/2),BackgroundTransparency=1})
+  end
+ elseif kind=="neon" or kind=="glitch" then
+  for n=1,count do piece(kind=="glitch" and 18 or 5,kind=="glitch" and 3 or 18,n%2==0 and track.a or track.b,((n*29)%90)-45,((n*17)%70)-35,n*19,2) end
+ elseif kind=="shards" or kind=="lightning" then
+  for n=1,count do local a=n/count*math.pi*2; local rr=kind=="lightning" and (25+(n%3)*20) or 48; piece(kind=="lightning" and 3 or 5,kind=="lightning" and 27 or 13,n%2==0 and track.a or track.b,math.cos(a)*rr,math.sin(a)*rr,math.deg(a)+45,2) end
+ elseif kind=="orbit" or kind=="spiral" or kind=="star" then
+  for n=1,count do local a=n/count*math.pi*2+(kind=="spiral" and .5 or 0); local rr=kind=="spiral" and 12+n*4 or (kind=="star" and (n%2==0 and 52 or 27) or 43); piece(kind=="star" and 5 or 7,kind=="star" and 5 or 10,n%2==0 and track.a or track.b,math.cos(a)*rr,math.sin(a)*rr,math.deg(a),kind=="star" and 5 or 3) end
+ elseif kind=="ghost" then
+  for n=1,6 do local d=14+n*7; local g=box(effect,UDim2.fromOffset(d,d),UDim2.fromOffset(0,0),n%2==0 and track.a or track.b,14); g.BackgroundTransparency=.45; corner(g,d/2); anim(g,.55,{Position=UDim2.fromOffset((n%2==0 and 1 or -1)*n*8,-n*9),BackgroundTransparency=1,Rotation=n*24}) end
+ elseif kind=="wave" then
+  for n=1,11 do piece(4,18,n%2==0 and track.a or track.b,(n-6)*9,math.sin(n*.7)*32,n*8,3) end
+ elseif kind=="petals" then
+  for n=1,8 do local a=n/8*math.pi*2; piece(9,20,n%2==0 and track.a or track.b,math.cos(a)*43,math.sin(a)*43,math.deg(a),9) end
+ elseif kind=="crown" then
+  for n=1,5 do piece(6,26,n%2==0 and track.a or track.b,(n-3)*17,-24-math.abs(n-3)*5,(n-3)*18,3) end
+  for n=1,4 do piece(5,5,track.b,(n-2.5)*18,18,45,5) end
+ else
+  for n=1,count do local a=n/count*math.pi*2; local rr=40+(n%3)*7; piece(5,5,n%2==0 and track.a or track.b,math.cos(a)*rr,math.sin(a)*rr,45,5) end
+ end
+ task.delay(.58,function() if effect and effect.Parent then effect:Destroy() end end)
 end
 
 local function settingsMenu()
@@ -1619,6 +1858,71 @@ showShop=function()
  txt(p,"SPIN ODDS  /  Board: 22%, 18%  /  Trail: 16%, 14%  /  Burst: 12%, 9%  /  Entrance: 6%, 3%",30,448,830,72,16,muted,23)
  txt(p,"Each spin costs 60 earned coins. Duplicate rewards return 20 coins.",30,525,820,45,16,muted,23)
 end
+showAchievements=function()
+ local p=popup("ACHIEVEMENTS","Earn coins, unlock titles and build your Vesper legacy.")
+ local defs={
+  {1,"First Steps","Play your first match",1,"Rookie",25,"played"},
+  {2,"Regular Player","Complete 10 matches",10,"Regular",50,"played"},
+  {3,"Chess Veteran","Complete 50 matches",50,"Veteran",150,"played"},
+  {4,"First Victory","Win your first match",1,"Winner",40,"wins"},
+  {5,"Rising Star","Win 10 matches",10,"Rising Star",100,"wins"},
+  {6,"Champion","Win 25 matches",25,"Champion",250,"wins"},
+  {7,"On Fire","Reach a 3-win streak",3,"On Fire",75,"bestStreak"},
+  {8,"Unstoppable","Reach a 5-win streak",5,"Unstoppable",150,"bestStreak"},
+ }
+ local st=type(profile.stats)=="table" and profile.stats or {}
+ local unlocked=type(profile.achievements)=="table" and profile.achievements or {}
+ local current=profile.activeTitle or 0
+ local titleNames={[0]="No title"}
+ for _,a in ipairs(defs) do titleNames[a[1]]=a[5] end
+ txt(p,"EQUIPPED TITLE  ·  "..(titleNames[current] or "No title"),30,105,820,30,18,lime,23,Enum.Font.GothamBold)
+ button(p,current==0 and "DEFAULT" or "REMOVE TITLE",650,101,190,38,function()
+  if request("title",0) then showAchievements() end
+ end,panel,23)
+ for i,a in ipairs(defs) do
+  local col=(i-1)%2; local row=math.floor((i-1)/2)
+  local done=unlocked[tostring(a[1])]==true
+  local progress=math.min(tonumber(st[a[7]]) or 0,a[4])
+  local detail=done and ("UNLOCKED  ·  +"..a[6].." coins  ·  "..a[5]) or
+   (progress.." / "..a[4].."  ·  +"..a[6].." coins  ·  "..a[5])
+  local x=30+col*420; local y=150+row*101
+  card(p,(done and "✓  " or "◇  ")..a[2],a[3].."\n"..detail,x,y,400,88,
+   done and C(48,91,65) or C(49,43,82),function()
+    if done then
+     if request("title",a[1]) then showAchievements() end
+    end
+   end)
+ end
+ txt(p,"Tap an unlocked achievement to equip its title. Rewards are granted once by the server.",30,565,820,35,13,muted,23)
+end
+
+showStats=function()
+ local st=type(profile.stats)=="table" and profile.stats or {}
+ local p=popup("PLAYER RECORD","Career overview · latest 20 completed games")
+ local cards={{"GAMES",st.played or 0},{"WINS",st.wins or 0},{"LOSSES",st.losses or 0},
+  {"DRAWS",st.draws or 0},{"WIN STREAK",st.currentStreak or 0},{"BEST STREAK",st.bestStreak or 0}}
+ for i,item in ipairs(cards) do
+  local col=(i-1)%3; local row=math.floor((i-1)/3)
+  card(p,item[1],tostring(item[2]),30+col*275,105+row*90,255,76,
+   i==2 and C(53,91,51) or C(49,43,82),function() end)
+ end
+ txt(p,"RECENT MATCHES",30,300,800,30,18,lime,23,Enum.Font.GothamBold)
+ local history=type(st.history)=="table" and st.history or {}
+ if #history==0 then
+  txt(p,"No completed matches yet. Play a game to start your record.",30,345,800,55,17,muted,23)
+ else
+  for i=1,math.min(#history,8) do
+   local h=history[i]; local result=tostring(h.result or "MATCH")
+   local modeName=tostring(h.mode or "CASUAL")
+   local eloText=tonumber(h.elo) and (" · "..tostring(h.elo).." Elo") or ""
+   local line=string.format("%02d  %s  %s%s  ·  %s captures  ·  %s checks",
+    i,result,modeName,eloText,tostring(h.captures or 0),tostring(h.checks or 0))
+   txt(p,line,32,337+(i-1)*29,800,26,14,result=="WIN" and lime or result=="LOSS" and pink or muted,23)
+  end
+ end
+ txt(p,"History is stored on the server and limited to the latest 20 games.",30,585,800,24,13,muted,23)
+end
+
 showRanks=function()
  local p=popup("RANKED LEADERBOARD","Top 20 players by ranked Elo")
  txt(p,"YOUR RATING  /  "..profile.elo,30,105,800,40,22,lime,23)
@@ -1628,32 +1932,54 @@ showRanks=function()
  end
  for n,row in ipairs(rows) do
   local x=30+math.floor((n-1)/10)*420; local y=151+((n-1)%10)*44
-  txt(p,string.format("%02d   %s   ·   %d",n,row.name,row.elo),x,y,395,40,17,white,23)
+  local suffix=type(row.title)=="string" and row.title~="" and ("  ·  "..row.title) or ""
+   txt(p,string.format("%02d   %s%s   ·   %d",n,row.name,suffix,row.elo),x,y,395,40,15,white,23)
  end
 end
 showDaily=function()
- local p=popup("DAILY REWARDS","Daily login gives 25 coins. Goals reset at midnight UTC.")
+ local streak=math.clamp(tonumber(profile.streak) or 1,1,7)
+ local rewards={25,35,45,55,70,90,120}
+ local reward=rewards[streak] or 25
+ local p=popup("DAILY REWARDS","Login streak rewards + daily chess objectives / reset at midnight UTC.")
+ local login=box(p,UDim2.fromOffset(820,86),UDim2.fromOffset(30,105),C(44,37,75),23); corner(login,14); stroke(login,C(155,99,255),.35)
+ txt(login,"DAY "..streak.." / 7 STREAK",16,7,310,30,20,lime,24,Enum.Font.GothamBlack)
+ txt(login,profile.loginClaimed and ("Collected +"..(profile.lastLoginReward or reward).." coins today") or ("Today's login reward  ·  "..reward.." coins"),16,39,440,28,15,white,24)
+ button(login,profile.loginClaimed and "CLAIMED ✓" or "CLAIM "..reward.." COINS",620,19,180,48,function()
+  if not profile.loginClaimed then
+   if request("claimDaily") then render(); showDaily() else
+    local retry=txt(p,"Could not connect. Try again.",30,565,450,24,14,pink,24)
+   end
+  end
+ end,profile.loginClaimed and C(55,61,68) or C(75,105,48),24)
+ local ladder=box(p,UDim2.fromOffset(820,72),UDim2.fromOffset(30,198),C(27,27,51),23); corner(ladder,13)
+ for day=1,7 do
+  local x=10+(day-1)*114
+  local done=day&lt;streak or (day==streak and profile.loginClaimed)
+  local tile=box(ladder,UDim2.fromOffset(104,54),UDim2.fromOffset(x,9),done and C(49,81,55) or (day==streak and C(75,57,115) or C(42,43,65)),24); corner(tile,10)
+  txt(tile,"DAY "..day,5,3,94,20,12,done and lime or white,25,Enum.Font.GothamBold)
+  txt(tile,rewards[day].." COINS",5,25,94,20,12,done and lime or muted,25)
+ end
  local data=profile.daily
  for n,g in ipairs({{"games","Complete a game",1,20},{"captures","Capture pieces",3,15},
   {"checks","Give checks",2,15},{"wins","Win a game",1,25}}) do
   local count=data[g[1]] or 0
   card(p,g[2],math.min(count,g[3]).." / "..g[3].."  ·  "..g[4].." coins"..(data.claimed[g[1]] and "  ·  Claimed" or ""),
-   30+((n-1)%2)*420,115+math.floor((n-1)/2)*120,400,105,C(49+n*6,43,88),function() end)
+   30+((n-1)%2)*420,282+math.floor((n-1)/2)*90,400,80,C(49+n*6,43,88),function() end)
  end
- txt(p,"Ranked games count toward goals. Completed bot games count up to three times daily.",30,390,820,65,18,muted,23)
- button(p,"Open phonk player",30,480,250,55,musicMenu,panel,23)
+ txt(p,"Ranked games count toward goals. Completed bot games count up to three times daily. Quest rewards are credited automatically.",30,475,820,42,14,muted,23)
+ button(p,"Open phonk player",30,525,250,44,musicMenu,panel,23)
 end
 
 local rail=box(stage,UDim2.fromOffset(166,710),UDim2.fromOffset(8,5),ink,3); rail.BackgroundTransparency=1
 txt(rail,"VESPER",8,6,155,43,30,lime,4,Enum.Font.GothamBlack)
 txt(rail,"CHESS",8,42,155,34,25,white,4,Enum.Font.GothamBlack)
-local nav={{"Music",musicMenu},{"Inventory",showInventory},{"Shop",showShop},{"Ranks",showRanks},{"Tutorial",showGuide},{"Settings",settingsMenu}}
-for n,item in ipairs(nav) do button(rail,item[1],4,100+(n-1)*60,154,49,item[2],n==1 and C(72,42,112) or panel,4) end
+local nav={{"Music",musicMenu},{"Daily rewards",showDaily},{"Achievements",showAchievements},{"Player record",showStats},{"Inventory",showInventory},{"Shop",showShop},{"Ranks",showRanks},{"Tutorial",showGuide},{"Settings",settingsMenu}}
+for n,item in ipairs(nav) do button(rail,item[1],4,92+(n-1)*53,154,43,item[2],n==1 and C(72,42,112) or panel,4) end
 -- Position evaluation is independent of the cinematic score.
 local evalTrack=box(stage,UDim2.fromOffset(10,576),UDim2.fromOffset(174,70),C(42,38,61),9)
 corner(evalTrack,5); stroke(evalTrack,edge,.1)
 local evalWhite=box(evalTrack,UDim2.fromScale(1,.5),UDim2.fromScale(0,.5),C(232,239,215),10); corner(evalWhite,5)
-local evalPanel=box(rail,UDim2.fromOffset(154,105),UDim2.fromOffset(4,469),panel,4); corner(evalPanel,12); stroke(evalPanel,edge,.3)
+local evalPanel=box(rail,UDim2.fromOffset(154,105),UDim2.fromOffset(4,472),panel,4); corner(evalPanel,12); stroke(evalPanel,edge,.3)
 txt(evalPanel,"POSITION AURA",9,2,140,24,14,lime,5)
 local evalText=txt(evalPanel,"0.00",9,27,140,28,20,white,5)
 local evalSide=txt(evalPanel,"Equal position",9,54,140,20,12,muted,5)
@@ -1679,8 +2005,17 @@ local function updateAnalysis()
  local top=flip and 0 or 1-fraction
  anim(evalWhite,.3,{Size=UDim2.fromScale(1,fraction),Position=UDim2.fromScale(0,top)})
  evalText.Text=math.abs(score)&gt;=9000 and (score&gt;0 and "+M" or "−M") or string.format("%+.2f",score/100)
- evalSide.Text=math.abs(score)&lt;35 and "Equal position" or (score&gt;0 and "White advantage" or "Black advantage")
+ local playerSide=mode=="online" and (onlineColor or 1) or 1
+ local playerScore=score*playerSide
+ evalSide.Text=math.abs(score)&lt;35 and "Even match" or (playerScore&gt;90 and "YOU DOMINATE" or playerScore&lt; -90 and "OPPONENT DOMINATES" or (playerScore&gt;0 and "You have an edge" or "Opponent has an edge"))
+ evalSide.TextColor3=math.abs(score)&lt;35 and muted or (playerScore&gt;90 and lime or playerScore&lt; -90 and pink or white)
  evalText.TextColor3=score&gt;=0 and white or pink
+ local strength=math.clamp((math.abs(score)-90)/950,0,1)
+ local neutralA=C(29,21,53); local neutralB=C(8,13,27)
+ local leadA=playerScore&gt;90 and C(35,100,76) or playerScore&lt; -90 and C(113,38,70) or neutralA
+ local leadB=playerScore&gt;90 and C(8,35,30) or playerScore&lt; -90 and C(42,12,31) or neutralB
+ local a=neutralA:Lerp(leadA,strength); local z=neutralB:Lerp(leadB,strength)
+ bg.BackgroundColor3=a; bgGradient.Color=ColorSequence.new(a,z)
 end
 
 local rating=txt(rail,"",8,575,150,70,19,lime,4)
@@ -1722,8 +2057,10 @@ button(homePanel,"Training room",0,580,310,54,showGuide,panel,4)
 local hud=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); hud.BackgroundTransparency=1
 txt(hud,"MATCH",8,5,300,45,28,lime,4,Enum.Font.GothamBlack)
 local turn=txt(hud,"",8,53,300,42,19,white,4)
-local clockText=txt(hud,"",8,99,300,45,23,cyan,4)
-local moves=txt(hud,"",8,160,295,350,16,muted,4,Enum.Font.GothamMedium); moves.TextYAlignment=Enum.TextYAlignment.Top
+local clockText=txt(hud,"",8,99,300,42,23,cyan,4)
+local whitePlayerLabel=txt(hud,"WHITE  ·  "..player.DisplayName,8,143,300,22,12,cyan,4,Enum.Font.GothamBold)
+local blackPlayerLabel=txt(hud,"BLACK",8,166,300,22,12,pink,4,Enum.Font.GothamBold)
+local moves=txt(hud,"",8,198,295,312,16,muted,4,Enum.Font.GothamMedium); moves.TextYAlignment=Enum.TextYAlignment.Top
 button(hud,"New game",0,535,145,48,function()
  local p=popup("NEW GAME","Leave the current game and return to the main menu?")
  button(p,"Return to menu",30,125,250,55,function() reset("home") end,C(75,101,46),23)
@@ -1744,6 +2081,8 @@ updateHUD=function()
  rating.Text="RATING\n"..tostring(profile.elo or 1200).." ELO"
  turn.Text=(side==1 and "White" or "Black").." to move"..(check(b,side) and "  •  Check" or "")
  clockText.Text=mode=="online" and (clock(clocks[1]).."  /  "..clock(clocks[2])) or (mode=="bot" and ("Bot  /  "..botRatings[level].." Elo") or "Local match")
+ whitePlayerLabel.Text="WHITE  ·  "..(matchWhiteName or player.DisplayName)..(matchWhiteTitle and matchWhiteTitle~="" and ("  ["..matchWhiteTitle.."]") or "")
+ blackPlayerLabel.Text="BLACK  ·  "..(matchBlackName or (mode=="bot" and "Vesper Bot" or "—"))..(matchBlackTitle and matchBlackTitle~="" and ("  ["..matchBlackTitle.."]") or "")
  local lines={"MOVE HISTORY",""}
  for n,h in ipairs(history) do
   local row=math.floor((n-1)/2)+1
@@ -1753,13 +2092,15 @@ updateHUD=function()
  local first=math.max(1,#lines-15); moves.Text=table.concat(lines,"\n",first,#lines)
 end
 render=function() paint(); if updateHUD then updateHUD() end; updateAnalysis() end
-local function onRemote(kind,a,z,promo)
+local function onRemote(kind,a,z,promo,opponentName,opponentTitle,selfName,selfTitle)
  if kind=="invite" then
   local p=popup("CHESS CHALLENGE",tostring(a).." invited you to an unrated game")
   button(p,"Accept",30,125,230,58,function() closeModal(); remote:FireServer("accept") end,C(65,98,44),23)
   button(p,"Decline",280,125,230,58,function() closeModal(); remote:FireServer("decline") end,panel,23)
  elseif kind=="start" then
   closeModal(); searching=false; mode="online"; onlineColor=a; flip=a==-1; side=1; b=start(); rights=newRights(); ep=nil
+   if a==1 then matchWhiteName=selfName or player.DisplayName; matchWhiteTitle=selfTitle or ""; matchBlackName=opponentName or "Opponent"; matchBlackTitle=opponentTitle or ""
+   else matchWhiteName=opponentName or "Opponent"; matchWhiteTitle=opponentTitle or ""; matchBlackName=selfName or player.DisplayName; matchBlackTitle=selfTitle or "" end
   cinemaReset(); selected=nil; last=nil; history={}; gameFinished=false; clocks={z,z}; render()
  elseif kind=="move" and mode=="online" then
   for _,m in ipairs(legal(b,side,rights,ep)) do if m.a==a and m.z==z then
@@ -1800,7 +2141,18 @@ task.spawn(function()
 end)
 if audioId&gt;0 then setMusic(true) end
 Run.RenderStepped:Connect(function()
- local t=os.clock()*trackBpm()/60*math.pi*2*sound.PlaybackSpeed
+ local clockNow=os.clock()
+ if vortexRings then
+  for n,ring in ipairs(vortexRings) do ring.Rotation=(n%2==0 and -1 or 1)*clockNow*(8+n*3) end
+  for n,spoke in ipairs(vortexSpokes) do spoke.Rotation=(n-1)*22.5+clockNow*(n%2==0 and -12 or 12) end
+  local beatPulse=math.sin(clockNow*trackBpm()/60*math.pi*2*sound.PlaybackSpeed)
+  local auraPower=math.clamp(math.abs(evaluatedScore or 0)/900,0,1)
+  local coreSize=24+math.max(0,beatPulse)*5+auraPower*5
+  vortexCore.Size=UDim2.fromOffset(coreSize,coreSize)
+  vortexCore.Position=UDim2.fromOffset((190-coreSize)/2,(190-coreSize)/2)
+  vortexCore.BackgroundTransparency=.78-auraPower*.2
+ end
+ local t=clockNow*trackBpm()/60*math.pi*2*sound.PlaybackSpeed
  for n,bar in ipairs(bars) do
   local h=5+math.floor((math.sin(t+n*.8)+1)*8*(1-math.abs(n-6)/17))
   bar.Size=UDim2.fromOffset(4,h); bar.Position=UDim2.fromOffset(424+(n-1)*7,24-h/2)
