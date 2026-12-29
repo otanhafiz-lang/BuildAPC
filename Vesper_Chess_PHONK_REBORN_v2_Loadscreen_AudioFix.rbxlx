@@ -303,6 +303,7 @@ profileRemote.Name="VesperProfile"; profileRemote.Parent=game:GetService("Replic
 profileRemote.OnServerInvoke=function(p,action,a,z)
  local q=loadProfile(p); if not q then return nil end
  local actionResult=nil
+ local transactionBefore=nil
  refreshDay(q)
  if action=="load" then
   local result=table.clone(q); q.loginBonus=nil; saveProfile(p); return result
@@ -330,7 +331,9 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
   if owns(q,a) then actionResult="ALREADY_OWNED"
   else
    local cost=100+math.floor((a-1)/3)*25
-   if q.coins&gt;=cost then q.coins-=cost; table.insert(q.owned,a); actionResult="BOUGHT"
+   if q.coins&gt;=cost then
+    transactionBefore=deepCopy(q)
+    q.coins-=cost; table.insert(q.owned,a); actionResult="BOUGHT"
    else actionResult="NOT_ENOUGH_COINS" end
   end
  elseif action=="spin" then
@@ -340,6 +343,7 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    local id=nil
    for n=1,#catalogue do if not owns(q,n) then id=n; break end end
    if id then
+    transactionBefore=deepCopy(q)
     q.coins-=60; table.insert(q.owned,id); q.lastRoll=id; q.lastDuplicate=false
     actionResult="UNLOCKED"
    else actionResult="ALL_UNLOCKED" end
@@ -364,7 +368,12 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    q.daily.bots+=1; recordGame(p,{captures=captures,checks=checks,win=side==-1 and engine.check(b,side)})
   end
  end
- saveProfile(p); return q,actionResult
+ local saved=saveProfile(p)
+ if not saved and transactionBefore then
+  profiles[p]=transactionBefore; q=transactionBefore
+  actionResult="SAVE_FAILED"
+ end
+ return q,actionResult
 end
 local Marketplace=game:GetService("MarketplaceService")
 local function findCoinProduct(productId)
@@ -1808,6 +1817,9 @@ showShop=function()
     task.wait(.45)
     closeModal()
     revealUnlocked(target)
+   elseif result=="SAVE_FAILED" then
+    local notice=popup("PURCHASE NOT SAVED","Your coins were not charged. Please try again in a moment.")
+    button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
    elseif result=="ALL_UNLOCKED" then
     local notice=popup("COLLECTION COMPLETE","You already own every available cosmetic.")
     button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
@@ -1833,7 +1845,10 @@ showShop=function()
     if ok then
      render()
      if result=="BOUGHT" and owned(n) then playPurchaseSound(); revealUnlocked(n)
-     elseif result=="NOT_ENOUGH_COINS" then
+     elseif result=="SAVE_FAILED" then
+       local notice=popup("PURCHASE NOT SAVED","Your coins were not charged and the item was not added. Please try again.")
+       button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+      elseif result=="NOT_ENOUGH_COINS" then
       local notice=popup("NOT ENOUGH COINS","Play matches and complete daily goals to earn more coins.")
       button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
      else showShop() end
