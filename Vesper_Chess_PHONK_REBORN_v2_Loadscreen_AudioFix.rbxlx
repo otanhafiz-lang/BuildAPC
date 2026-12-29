@@ -1013,6 +1013,17 @@ local sound=Instance.new("Sound"); sound.Name="VesperOriginal"; sound.Looped=tru
 local audioId=100858281238339 -- Replace with the uploaded Vesper Original audio asset ID.
 if audioId&gt;0 then sound.SoundId="rbxassetid://"..audioId end
 sound.Parent=game:GetService("SoundService")
+local purchaseSound=Instance.new("Sound")
+purchaseSound.Name="VesperPurchaseChime"
+purchaseSound.SoundId="rbxassetid://6026984224"
+purchaseSound.Volume=.65
+purchaseSound.Parent=game:GetService("SoundService")
+local function playPurchaseSound()
+ local oneShot=purchaseSound:Clone()
+ oneShot.Parent=game:GetService("SoundService")
+ oneShot:Play()
+ game:GetService("Debris"):AddItem(oneShot,4)
+end
 local profile={coins=100,shards=0,equipped={1,2},board=1,trail=1,burst=1,entrance=1,mastery={0,0,0,0,0,0},daily={games=0,captures=0,checks=0,wins=0,bots=0,claimed={}},elo=1200,favorites={},owned={1,4,7,10}}
 local function request(action,...)
  if not profileRemote then return false end
@@ -1022,6 +1033,7 @@ local function request(action,...)
 end
 game:GetService("MarketplaceService").PromptProductPurchaseFinished:Connect(function(userId, productId, purchased)
  if userId==player.UserId and purchased then
+  playPurchaseSound()
   task.wait(1)
   if request("load") then render() end
  end
@@ -1777,7 +1789,7 @@ showShop=function()
    if owned(n) then showInventory()
    elseif request("buy",n) then
     render()
-    if owned(n) then revealUnlocked(n) else showShop() end
+    if owned(n) then playPurchaseSound(); revealUnlocked(n) else showShop() end
    end
   end)
  end
