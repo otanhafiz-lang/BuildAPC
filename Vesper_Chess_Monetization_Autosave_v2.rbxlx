@@ -1735,20 +1735,21 @@ showDaily=function()
    30+((n-1)%2)*420,115+math.floor((n-1)/2)*120,400,105,C(49+n*6,43,88),function() end)
  end
  txt(p,"Ranked games count toward goals. Completed bot games count up to three times daily.",30,390,820,65,18,muted,23)
- button(p,"Open phonk player",30,480,250,55,musicMenu,panel,23)
+ button(p,"MEME CHALLENGES",30,480,250,55,function() if showMemeChallenges then showMemeChallenges() end end,C(94,55,108),23)
+ button(p,"Open phonk player",300,480,250,55,musicMenu,panel,23)
 end
 
 -- Opening Codex: meme openings only, plus three Vesper-original joke openings.
 local openingCatalog={
- {name="The Strange Debut",tag="CHESSTIM MEME",desc="A surreal opening from ChessTim: the board stops behaving like an ordinary chessboard.",moves="Original meme sequence · impossible moves",note="Parody sequence from the creator's video. The impossible moves are intentional; this is not a legal chess line."},
- {name="Peter I's Debut",tag="CHESSTIM MEME",desc="The Peter the Great meme debut: an absurd historical-themed chess scenario.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Peter I video. Preserved as a meme entry, not standard chess theory."},
- {name="Berlin Wall Debut",tag="CHESSTIM MEME",desc="ChessTim's surreal take on the Berlin Wall, separate from the real Berlin Defence.",moves="Original meme sequence · impossible moves",note="This is the creator's parody, not the real Berlin Defence. Impossible moves are part of the joke."},
- {name="Genghis Khan's Debut",tag="CHESSTIM MEME",desc="A steppe-themed meme opening built around the creator's deliberately impossible chess scenario.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Genghis Khan video. Not a legal opening variation."},
- {name="Pushkin's Debut",tag="CHESSTIM MEME",desc="A literary duel turned into a chaotic chess meme.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Pushkin video. The joke sequence is not legal chess notation."},
- {name="Suvorov's Debut",tag="CHESSTIM MEME",desc="A historical-themed meme debut from ChessTim, featuring a deliberately absurd board situation.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Suvorov video. Not a legal chess line."},
- {name="Napoleon's Debut",tag="CHESSTIM MEME",desc="Napoleonic strategy, except the chess position follows meme logic.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Napoleon video. This is a parody sequence, not standard chess."},
- {name="Duel of Kings",tag="CHESSTIM MEME",desc="Two kings become the centre of a surreal duel instead of following normal chess movement.",moves="Original meme sequence · impossible king moves",note="A meme scenario reposted by @PEPE_LeonM and attributed to @chesstimm. The impossible king moves are not legal in standard chess."},
- {name="Tournament Situation",tag="CHESSTIM MEME",desc="A bizarre tournament-board scenario from the same meme series.",moves="Original meme sequence · impossible moves",note="A meme scenario reposted by @PEPE_LeonM and attributed to @chesstimm. It is a joke sequence, not a legal opening."},
+ {name="The Strange Debut",tag="CHESSTIM MEME",ability="STRANGE WARP",power="Warp any one non-king piece to an empty square.",desc="A surreal opening from ChessTim: the board stops behaving like an ordinary chessboard.",moves="Original meme sequence · impossible moves",note="Parody sequence from the creator's video. The impossible moves are intentional; this is not a legal chess line."},
+ {name="Peter I's Debut",tag="CHESSTIM MEME",ability="ROYAL ROOK",power="Only a rook may be relocated — the royal decree.",desc="The Peter the Great meme debut: an absurd historical-themed chess scenario.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Peter I video. Preserved as a meme entry, not standard chess theory."},
+ {name="Berlin Wall Debut",tag="CHESSTIM MEME",ability="WALL BREAKER",power="Relocate one pawn, but never onto a promotion rank.",desc="ChessTim's surreal take on the Berlin Wall, separate from the real Berlin Defence.",moves="Original meme sequence · impossible moves",note="This is the creator's parody, not the real Berlin Defence. Impossible moves are part of the joke."},
+ {name="Genghis Khan's Debut",tag="CHESSTIM MEME",ability="KHAN'S CAVALRY",power="A knight may appear on any empty square.",desc="A steppe-themed meme opening built around the creator's deliberately impossible chess scenario.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Genghis Khan video. Not a legal opening variation."},
+ {name="Pushkin's Debut",tag="CHESSTIM MEME",ability="DUELIST'S BISHOP",power="Relocate one bishop through the chaos.",desc="A literary duel turned into a chaotic chess meme.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Pushkin video. The joke sequence is not legal chess notation."},
+ {name="Suvorov's Debut",tag="CHESSTIM MEME",ability="SUVOROV'S MANEUVER",power="Choose a bishop or rook for redeployment.",desc="A historical-themed meme debut from ChessTim, featuring a deliberately absurd board situation.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Suvorov video. Not a legal chess line."},
+ {name="Napoleon's Debut",tag="CHESSTIM MEME",ability="IMPERIAL QUEEN",power="The queen gets one impossible reposition.",desc="Napoleonic strategy, except the chess position follows meme logic.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Napoleon video. This is a parody sequence, not standard chess."},
+ {name="Duel of Kings",tag="CHESSTIM MEME",ability="KING'S DUEL",power="Relocate the king once, but its destination must be safe.",desc="Two kings become the centre of a surreal duel instead of following normal chess movement.",moves="Original meme sequence · impossible king moves",note="A meme scenario reposted by @PEPE_LeonM and attributed to @chesstimm. The impossible king moves are not legal in standard chess."},
+ {name="Tournament Situation",tag="CHESSTIM MEME",ability="TOURNAMENT WILD",power="Any non-king piece can make one wild reposition.",desc="A bizarre tournament-board scenario from the same meme series.",moves="Original meme sequence · impossible moves",note="A meme scenario reposted by @PEPE_LeonM and attributed to @chesstimm. It is a joke sequence, not a legal opening."},
 }
 local showCodex,showOpeningGuide
 local function openingStudied(id)
@@ -1761,9 +1762,11 @@ showOpeningGuide=function()
  if not item then showCodex(); return end
  local p=popup("OPENING GUIDE",item.name.."  /  Follow the line while the opponent allows it")
  txt(p,item.desc,30,112,820,55,18,white,23)
- txt(p,"MEME SEQUENCE",30,183,820,25,13,cyan,23)
- txt(p,item.moves,30,215,820,150,23,lime,23,Enum.Font.GothamBlack)
- txt(p,"This is a creator meme sequence. Impossible moves are shown as a joke and are not legal chess moves. The normal bot match does not execute these moves.",30,375,820,50,15,muted,23)
+ txt(p,"MEME SEQUENCE",30,178,820,25,13,cyan,23)
+ txt(p,item.moves,30,207,820,88,21,lime,23,Enum.Font.GothamBlack)
+ txt(p,"SIGNATURE ABILITY  /  "..item.ability,30,303,820,27,14,cyan,23)
+ txt(p,item.power,30,331,820,38,18,white,23)
+ txt(p,"Creator meme sequence: exact original move notation has not yet been verified. Impossible moves are represented by the signature ability during a match.",30,371,820,48,13,muted,23)
  button(p,"OPEN CODEX",30,485,220,48,showCodex,panel,23)
  button(p,"CLOSE",270,485,180,48,closeModal,panel,23)
 end
@@ -1772,9 +1775,11 @@ local function showOpeningDetail(id)
  if not item then return end
  local p=popup(item.name,string.upper(item.tag).."  /  "..(openingStudied(id) and "STUDIED" or "NOT STUDIED"))
  txt(p,item.desc,30,110,820,58,18,white,23)
- txt(p,"MEME SEQUENCE",30,180,820,25,13,cyan,23)
- txt(p,item.moves,30,214,820,135,23,lime,23,Enum.Font.GothamBlack)
- txt(p,item.note,30,355,820,48,14,muted,23)
+ txt(p,"MEME SEQUENCE",30,174,820,25,13,cyan,23)
+ txt(p,item.moves,30,202,820,86,21,lime,23,Enum.Font.GothamBlack)
+ txt(p,item.note,30,293,820,42,13,muted,23)
+ txt(p,"SIGNATURE POWER  /  "..item.ability,30,339,820,25,13,cyan,23)
+ txt(p,item.power,30,365,820,45,17,white,23)
  if not openingStudied(id) then
   button(p,"STUDY THIS OPENING",30,430,250,58,function()
    if request("studyOpening",id) then showOpeningDetail(id) end
@@ -1822,6 +1827,48 @@ showCodex=function()
  button(p,"CLOSE",630,490,190,45,closeModal,panel,23)
 end
 
+showReplay=function()
+ local p=popup("MATCH REPLAY","Choose a move from this match to replay its cinematic clip.")
+ if #history==0 then txt(p,"No moves recorded yet. Play a match first.",30,125,800,50,19,muted,23) end
+ for n,h in ipairs(history) do
+  local move=h.move; local piece=h.b and h.b[move.a] or 0
+  local label=(h.ability and "MEME POWER  /  " or "MOVE "..n.."  /  ")..notation(move.a).." → "..notation(move.z)
+  local clip={title=h.ability and "MEME POWER" or ("MOVE "..n),sub=label,col=h.ability and violet or cyan,m=move,p=piece,side=h.side,board=h.b}
+  local x=30+((n-1)%2)*420; local y=125+math.floor((n-1)/2)*52
+  button(p,label,x,y,400,43,function() closeModal(); editFilm(clip.title,"Replay  /  "..clip.sub,clip.col,clip.m.z,false,clip) end,panel,23)
+ end
+ button(p,"CLOSE",30,555,190,45,closeModal,panel,23)
+end
+
+showFinishers=function()
+ local p=popup("FINISHER EFFECTS","Choose the visual style shown when a match ends. Cosmetic only.")
+ local names={"Violet Shockwave","Neon Pulse","Crimson Rift","Solar Burst","Golden Finale"}
+ local colors={violet,cyan,pink,lime,C(255,184,76)}
+ for n,name in ipairs(names) do
+  local x=30+((n-1)%2)*420; local y=125+math.floor((n-1)/2)*95
+  button(p,name..((profile.finisher or 1)==n and "  ✓ EQUIPPED" or ""),x,y,400,72,function()
+   if request("finisher",n) then showFinishers() end
+  end,colors[n],23)
+ end
+ txt(p,"The selected finisher changes the end-screen palette and particle pattern.",30,430,820,45,15,muted,23)
+ button(p,"CLOSE",30,520,190,45,closeModal,panel,23)
+end
+
+showMemeChallenges=function()
+ local p=popup("MEME CHALLENGES","Complete daily objectives to earn bonus coins. Progress resets at UTC midnight.")
+ local goals={{"bots","Finish a bot match",1,30},{"captures","Capture 3 pieces",3,40},{"checks","Give 2 checks",2,50},{"wins","Win a match",1,75}}
+ for n,g in ipairs(goals) do
+  local count=profile.daily[g[1]] or 0; local claimed=profile.daily.claimed and profile.daily.claimed["meme"..n]
+  local state=claimed and "CLAIMED" or (count>=g[3] and "CLAIM REWARD" or "IN PROGRESS")
+  local x=30+((n-1)%2)*420; local y=125+math.floor((n-1)/2)*125
+  button(p,g[2].."\n"..math.min(count,g[3]).." / "..g[3].."  ·  "..g[4].." coins  ·  "..state,x,y,400,105,function()
+   if count>=g[3] and not claimed then if request("challengeClaim",n) then showMemeChallenges() end end
+  end,claimed and C(55,59,68) or (count>=g[3] and C(65,98,44) or C(58,47,85)),23)
+ end
+ txt(p,"Bot, capture, check and win progress is tracked by the server. Each reward can be claimed once per day.",30,400,820,55,14,muted,23)
+ button(p,"BACK TO DAILY",30,500,220,48,showDaily,panel,23)
+ button(p,"CLOSE",270,500,180,48,closeModal,panel,23)
+end
 
 local rail=box(stage,UDim2.fromOffset(166,710),UDim2.fromOffset(8,5),ink,3); rail.BackgroundTransparency=1
 txt(rail,"VESPER",8,6,155,43,30,lime,4,Enum.Font.GothamBlack)
@@ -1832,11 +1879,13 @@ for n,item in ipairs(nav) do button(rail,item[1],4,100+(n-1)*60,154,49,item[2],n
 local evalTrack=box(stage,UDim2.fromOffset(10,576),UDim2.fromOffset(174,70),C(42,38,61),9)
 corner(evalTrack,5); stroke(evalTrack,edge,.1)
 local evalWhite=box(evalTrack,UDim2.fromScale(1,.5),UDim2.fromScale(0,.5),C(232,239,215),10); corner(evalWhite,5)
-local evalPanel=box(rail,UDim2.fromOffset(154,105),UDim2.fromOffset(4,469),panel,4); corner(evalPanel,12); stroke(evalPanel,edge,.3)
+local evalPanel=box(rail,UDim2.fromOffset(154,160),UDim2.fromOffset(4,414),panel,4); corner(evalPanel,12); stroke(evalPanel,edge,.3)
 txt(evalPanel,"POSITION AURA",9,2,140,24,14,lime,5)
 local evalText=txt(evalPanel,"0.00",9,27,140,28,20,white,5)
 local evalSide=txt(evalPanel,"Equal position",9,54,140,20,12,muted,5)
 button(evalPanel,"Highlights",8,77,138,24,showAura,C(56,42,91),6)
+button(evalPanel,"Replay match",8,105,138,24,function() if showReplay then showReplay() end end,C(57,68,112),6)
+button(evalPanel,"Finishers",8,133,138,24,function() if showFinishers then showFinishers() end end,C(94,55,108),6)
 local evaluatedBoard,evaluatedSide,evaluatedScore=nil,nil,0
 local function updateAnalysis()
  if evaluatedBoard~=b or evaluatedSide~=side then
@@ -1966,12 +2015,15 @@ local function onRemote(kind,a,z,promo)
  elseif kind=="ability" and mode=="online" then
   local move={a=a,z=z}
   local piece=b[a]
-  if piece~=0 and b[z]==0 and sign(piece)==side and math.abs(piece)~=6 then
-   local before=b; b=apply(b,move); rights=nextRights(rights,move,piece); ep=nil
+  if piece~=0 and b[z]==0 and sign(piece)==side then
+   local before=b; local moved=apply(b,move)
+   if not check(moved,side) then
+   b=moved; rights=nextRights(rights,move,piece); ep=nil
    side=-side; last=move; selected=nil
    if (onlineColor==1 and promo==1) or (onlineColor==-1 and promo==2) then abilityUsed=true end
    cinemaMove(before,move,piece,b,side,rights,ep)
    render(); animateMove(move,piece,false)
+   end
   end
  elseif kind=="queueError" then
   reset("home"); local p=popup("MATCHMAKING",tostring(a)); button(p,"Close",30,130,200,50,closeModal,panel,23)
