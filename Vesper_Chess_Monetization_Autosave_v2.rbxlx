@@ -1828,9 +1828,11 @@ showCodex=function()
 end
 
 showReplay=function()
- local p=popup("MATCH REPLAY","Choose a move from this match to replay its cinematic clip.")
+ local p=popup("MATCH REPLAY","Choose one of the latest 16 moves to replay its cinematic clip.")
  if #history==0 then txt(p,"No moves recorded yet. Play a match first.",30,125,800,50,19,muted,23) end
- for n,h in ipairs(history) do
+ local first=math.max(1,#history-15)
+ for n=first,#history do
+  local h=history[n]
   local move=h.move; local piece=h.b and h.b[move.a] or 0
   local label=(h.ability and "MEME POWER  /  " or "MOVE "..n.."  /  ")..notation(move.a).." → "..notation(move.z)
   local clip={title=h.ability and "MEME POWER" or ("MOVE "..n),sub=label,col=h.ability and violet or cyan,m=move,p=piece,side=h.side,board=h.b}
@@ -1845,25 +1847,28 @@ showFinishers=function()
  local names={"Violet Shockwave","Neon Pulse","Crimson Rift","Solar Burst","Golden Finale"}
  local colors={violet,cyan,pink,lime,C(255,184,76)}
  for n,name in ipairs(names) do
+  local style=n; local styleName=name; local tint=colors[n]
   local x=30+((n-1)%2)*420; local y=125+math.floor((n-1)/2)*95
-  button(p,name..((profile.finisher or 1)==n and "  ✓ EQUIPPED" or ""),x,y,400,72,function()
-   if request("finisher",n) then showFinishers() end
-  end,colors[n],23)
+  button(p,styleName..((profile.finisher or 1)==style and "  ✓ EQUIPPED" or ""),x,y,400,72,function()
+   if request("finisher",style) then showFinishers() end
+  end,tint,23)
  end
  txt(p,"The selected finisher changes the end-screen palette and particle pattern.",30,430,820,45,15,muted,23)
  button(p,"CLOSE",30,520,190,45,closeModal,panel,23)
 end
 
 showMemeChallenges=function()
+ request("load")
  local p=popup("MEME CHALLENGES","Complete daily objectives to earn bonus coins. Progress resets at UTC midnight.")
  local goals={{"bots","Finish a bot match",1,30},{"captures","Capture 3 pieces",3,40},{"checks","Give 2 checks",2,50},{"wins","Win a match",1,75}}
  for n,g in ipairs(goals) do
-  local count=profile.daily[g[1]] or 0; local claimed=profile.daily.claimed and profile.daily.claimed["meme"..n]
-  local state=claimed and "CLAIMED" or (count>=g[3] and "CLAIM REWARD" or "IN PROGRESS")
+  local challengeId=n; local target=g[3]; local reward=g[4]; local count=profile.daily[g[1]] or 0
+  local claimed=profile.daily.claimed and profile.daily.claimed["meme"..challengeId]
+  local state=claimed and "CLAIMED" or (count>=target and "CLAIM REWARD" or "IN PROGRESS")
   local x=30+((n-1)%2)*420; local y=125+math.floor((n-1)/2)*125
-  button(p,g[2].."\n"..math.min(count,g[3]).." / "..g[3].."  ·  "..g[4].." coins  ·  "..state,x,y,400,105,function()
-   if count>=g[3] and not claimed then if request("challengeClaim",n) then showMemeChallenges() end end
-  end,claimed and C(55,59,68) or (count>=g[3] and C(65,98,44) or C(58,47,85)),23)
+  button(p,g[2].."\n"..math.min(count,target).." / "..target.."  ·  "..reward.." coins  ·  "..state,x,y,400,105,function()
+   if count>=target and not claimed then if request("challengeClaim",challengeId) then showMemeChallenges() end end
+  end,claimed and C(55,59,68) or (count>=target and C(65,98,44) or C(58,47,85)),23)
  end
  txt(p,"Bot, capture, check and win progress is tracked by the server. Each reward can be claimed once per day.",30,400,820,55,14,muted,23)
  button(p,"BACK TO DAILY",30,500,220,48,showDaily,panel,23)
