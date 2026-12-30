@@ -595,6 +595,10 @@ event.OnServerEvent:Connect(function(p,action,a,z,promo)
   m.clocks[slot]=remain+m.inc; m.stamp=now; m.drawFrom=nil
   for _,target in ipairs(m.players) do send(target,"ability",a,z,slot) end
   local key=boardKey(m.board,m.side,m.rights,m.ep); m.positions[key]=(m.positions[key] or 0)+1
+  local remainingMoves=engine.legal(m.board,m.side,m.rights,m.ep)
+  if #remainingMoves==0 then finish(m,engine.check(m.board,m.side) and slot or 0,engine.check(m.board,m.side) and "Checkmate" or "Stalemate")
+  elseif m.positions[key]&gt;=3 then finish(m,0,"Threefold repetition")
+  elseif m.half and m.half&gt;=100 then finish(m,0,"Fifty-move rule") end
   return
  end
  if action=="resign" then finish(m,3-slot,"Resignation"); return end
@@ -1906,7 +1910,7 @@ updateHUD=function()
  local home=mode=="home" or searching
  homePanel.Visible=home; hud.Visible=not home
  abilityButton.Visible=not home and profile.activeOpening~=nil and profile.activeOpening&gt;0
- abilityButton.Text=abilityUsed and "MEME ABILITY · USED" or "MEME ABILITY · WARP ONE PIECE"
+ abilityButton.Text=abilityUsed and "MEME ABILITY · USED" or (abilityArmed and (abilitySource and "CHOOSE EMPTY SQUARE" or "CHOOSE YOUR PIECE") or "MEME ABILITY · WARP ONE PIECE")
  abilityButton.BackgroundColor3=abilityUsed and C(65,61,72) or C(91,58,125)
  rating.Text="RATING\n"..tostring(profile.elo or 1200).." ELO"
  turn.Text=(side==1 and "White" or "Black").." to move"..(check(b,side) and "  •  Check" or "")
