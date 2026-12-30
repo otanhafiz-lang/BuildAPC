@@ -836,6 +836,41 @@ for n=1,75 do
  local star=box(bg,UDim2.fromOffset(s,s),UDim2.fromScale(x,y),n%3==0 and violet or cyan,1)
  star.BackgroundTransparency=rng:NextNumber(.25,.7); corner(star,3)
 end
+-- Arcane ambience: rune halo and softly drifting magical motes.
+local runeLayer=box(bg,UDim2.fromScale(1,1),UDim2.new(),ink,1); runeLayer.BackgroundTransparency=1
+local runeHalo=Instance.new(&quot;Frame&quot;); runeHalo.Name=&quot;ArcaneHalo&quot;; runeHalo.AnchorPoint=Vector2.new(.5,.5)
+runeHalo.Position=UDim2.fromScale(.52,.49); runeHalo.Size=UDim2.fromOffset(520,520)
+runeHalo.BackgroundTransparency=1; runeHalo.Parent=runeLayer
+local hc=Instance.new(&quot;UICorner&quot;); hc.CornerRadius=UDim.new(1,0); hc.Parent=runeHalo
+local hs=Instance.new(&quot;UIStroke&quot;); hs.Color=C(116,91,210); hs.Transparency=.78; hs.Thickness=2; hs.Parent=runeHalo
+local inner=Instance.new(&quot;Frame&quot;); inner.AnchorPoint=Vector2.new(.5,.5); inner.Position=UDim2.fromScale(.5,.5)
+inner.Size=UDim2.fromScale(.78,.78); inner.BackgroundTransparency=1; inner.Parent=runeHalo
+local ic=Instance.new(&quot;UICorner&quot;); ic.CornerRadius=UDim.new(1,0); ic.Parent=inner
+local ins=Instance.new(&quot;UIStroke&quot;); ins.Color=C(73,190,205); ins.Transparency=.86; ins.Parent=inner
+for n,glyph in ipairs({&quot;✦&quot;,&quot;✧&quot;,&quot;ᚱ&quot;,&quot;ᛟ&quot;,&quot;✧&quot;,&quot;☽&quot;,&quot;✦&quot;,&quot;ᚷ&quot;}) do
+ local angle=(n-1)*math.pi*2/8
+ local rune=Instance.new(&quot;TextLabel&quot;); rune.BackgroundTransparency=1; rune.AnchorPoint=Vector2.new(.5,.5)
+ rune.Position=UDim2.fromScale(.5+math.cos(angle)*.46,.5+math.sin(angle)*.46)
+ rune.Size=UDim2.fromOffset(30,30); rune.Text=glyph; rune.TextColor3=n%2==0 and C(93,205,218) or C(174,137,255)
+ rune.TextTransparency=.42; rune.TextSize=19; rune.Font=Enum.Font.GothamBold; rune.Parent=runeHalo
+end
+local motes={}
+for n=1,22 do
+ local mote=box(runeLayer,UDim2.fromOffset(rng:NextInteger(2,4),rng:NextInteger(2,4)),
+  UDim2.fromScale(rng:NextNumber(.08,.92),rng:NextNumber(.08,.92)),n%2==0 and C(105,210,225) or C(181,145,255),1)
+ mote.BackgroundTransparency=.25; corner(mote,5); motes[#motes+1]=mote
+ task.spawn(function()
+  while mote.Parent do
+   anim(mote,rng:NextNumber(3,6),{Position=UDim2.fromScale(rng:NextNumber(.06,.94),rng:NextNumber(.08,.92)),BackgroundTransparency=rng:NextNumber(.35,.8)})
+   task.wait(rng:NextNumber(3,6))
+  end
+ end)
+end
+task.spawn(function()
+ while runeHalo.Parent do
+  anim(runeHalo,24,{Rotation=360}); task.wait(24); runeHalo.Rotation=0
+ end
+end)
 local stage=box(gui,UDim2.fromOffset(1100,720),UDim2.fromScale(.5,.5),ink,2)
 stage.BackgroundTransparency=1; stage.AnchorPoint=Vector2.new(.5,.5)
 local scale=Instance.new(&quot;UIScale&quot;,stage)
@@ -2053,6 +2088,7 @@ end
 local rail=box(stage,UDim2.fromOffset(166,710),UDim2.fromOffset(8,5),ink,3); rail.BackgroundTransparency=1
 txt(rail,&quot;VESPER&quot;,8,6,155,43,30,lime,4,Enum.Font.GothamBlack)
 txt(rail,&quot;CHESS&quot;,8,42,155,34,25,white,4,Enum.Font.GothamBlack)
+txt(rail,&quot;✦  ARCANE REALM&quot;,8,75,155,18,9,C(164,137,225),4,Enum.Font.GothamBold)
 local nav={{&quot;ABILITY BOOK&quot;,showMemeOpenings},{&quot;Music&quot;,musicMenu},{&quot;Inventory&quot;,showInventory},{&quot;Shop&quot;,showShop},{&quot;Ranks&quot;,showRanks},{&quot;Tutorial&quot;,showGuide},{&quot;Settings&quot;,settingsMenu}}
 for n,item in ipairs(nav) do button(rail,item[1],4,100+(n-1)*60,154,49,item[2],n==1 and C(103,69,177) or C(43,40,67),4) end
 -- Position evaluation is independent of the cinematic score.
@@ -2121,8 +2157,8 @@ refreshTrackLabels()
 button(bottom,&quot;▶&quot;,522,4,42,37,musicMenu,C(52,45,82),4)
 local right=box(stage,UDim2.fromOffset(316,690),UDim2.fromOffset(782,15),ink,3); right.BackgroundTransparency=1
 local homePanel=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); homePanel.BackgroundTransparency=1
-txt(homePanel,&quot;MAIN MENU&quot;,0,5,310,43,27,lime,4,Enum.Font.GothamBlack)
-txt(homePanel,&quot;Choose your next match&quot;,1,48,300,33,15,muted,4,Enum.Font.GothamMedium)
+txt(homePanel,&quot;THE ARCANE HALL&quot;,0,5,310,43,25,C(203,179,255),4,Enum.Font.GothamBlack)
+txt(homePanel,&quot;Enter the realm. Challenge your fate.&quot;,1,48,300,33,14,C(177,169,207),4,Enum.Font.GothamMedium)
 card(homePanel,&quot;PLAY&quot;,&quot;Ranked, bots and time controls&quot;,0,92,310,128,C(85,124,42),showModes,5)
 card(homePanel,&quot;Challenge&quot;,&quot;Play with a friend&quot;,0,232,310,105,C(96,53,144),function()
  local p=popup(&quot;PLAY TOGETHER&quot;,&quot;Choose a local game or invite a player in this server&quot;)
