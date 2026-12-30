@@ -2018,6 +2018,7 @@ local function onRemote(kind,a,z,promo)
   if piece~=0 and b[z]==0 and sign(piece)==side then
    local before=b; local moved=apply(b,move)
    if not check(moved,side) then
+   table.insert(history,{b=copy(b),side=side,rights=rights,ep=ep,move=move,ability=true})
    b=moved; rights=nextRights(rights,move,piece); ep=nil
    side=-side; last=move; selected=nil
    if (onlineColor==1 and promo==1) or (onlineColor==-1 and promo==2) then abilityUsed=true end
