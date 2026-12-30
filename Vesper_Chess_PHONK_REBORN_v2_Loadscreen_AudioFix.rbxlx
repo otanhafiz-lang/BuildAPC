@@ -9,7 +9,7 @@
   <Item class="Script">
    <Properties>
     <string name="Name">Bootstrap</string>
-    <ProtectedString name="Source">game:GetService("Players").CharacterAutoLoads=false</ProtectedString>
+    <ProtectedString name="Source">game:GetService(&quot;Players&quot;).CharacterAutoLoads=false</ProtectedString>
    </Properties>
   </Item>
   <Item class="ModuleScript">
@@ -27,10 +27,10 @@ local function start()
  for f=1,8 do b[56+f]=-initial[f]; b[48+f]=-1 end
  return b
 end
-local function sign(x) return x&gt;0 and 1 or x&lt;0 and -1 or 0 end
+local function sign(x) return x&amp;gt;0 and 1 or x&amp;lt;0 and -1 or 0 end
 local function kingRight(s) return s==1 and -10 or -20 end
 local function xy(i) return (i-1)%8+1,math.floor((i-1)/8)+1 end
-local function idx(x,y) if x&lt;1 or x&gt;8 or y&lt;1 or y&gt;8 then return nil end return (y-1)*8+x end
+local function idx(x,y) if x&amp;lt;1 or x&amp;gt;8 or y&amp;lt;1 or y&amp;gt;8 then return nil end return (y-1)*8+x end
 local dirs={{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}}
 local knights={{1,2},{2,1},{-1,2},{-2,1},{1,-2},{2,-1},{-1,-2},{-2,-1}}
 local function attacked(b,i,side)
@@ -44,8 +44,8 @@ local function attacked(b,i,side)
    local v=b[j]; if v~=0 then
     if sign(v)==side then
      local a=math.abs(v)
-     if a==5 or (k&lt;=4 and a==4) or (k&gt;4 and a==3) or (n==1 and a==6)
-      or (n==1 and a==1 and k&gt;4 and y+d[2]==y+side*(-1)) then return true end
+     if a==5 or (k&amp;lt;=4 and a==4) or (k&amp;gt;4 and a==3) or (n==1 and a==6)
+      or (n==1 and a==1 and k&amp;gt;4 and y+d[2]==y+side*(-1)) then return true end
     end
     break
    end
@@ -89,7 +89,7 @@ local function pseudo(b,s,rights,ep)
     for _,d in ipairs(knights) do add(i,idx(x+d[1],y+d[2])) end
    else
     for k,d in ipairs(dirs) do
-     if kind==6 or kind==5 or (kind==4 and k&lt;=4) or (kind==3 and k&gt;4) then
+     if kind==6 or kind==5 or (kind==4 and k&amp;lt;=4) or (kind==3 and k&amp;gt;4) then
       for n=1,(kind==6 and 1 or 7) do
        local z=idx(x+d[1]*n,y+d[2]*n); if not z then break end
        add(i,z); if b[z]~=0 then break end
@@ -137,7 +137,7 @@ local function choose(b,s,r,e)
  local moves=legal(b,s,r,e)
  if #moves==0 then return nil end
  local noise=({420,300,190,110,65,35,15,4})[aiLevel] or 110
- local depth=aiLevel&gt;=3
+ local depth=aiLevel&amp;gt;=3
  local best,score=nil,-math.huge
  for i,m in ipairs(moves) do
   local n=apply(b,m); local val=evaluate(n,s)
@@ -152,8 +152,8 @@ local function choose(b,s,r,e)
    end
   end
   val+= (math.random()*2-1)*noise
-  if val&gt;score then best=m; score=val end
-  if depth and i%12==0 and game:GetService("RunService"):IsClient() then task.wait() end
+  if val&amp;gt;score then best=m; score=val end
+  if depth and i%12==0 and game:GetService(&quot;RunService&quot;):IsClient() then task.wait() end
  end
  return best
 end
@@ -430,29 +430,32 @@ Marketplace.ProcessReceipt=function(receipt)
  if product then
   local buyer=Players:GetPlayerByUserId(receipt.PlayerId)
   if not buyer then return Enum.ProductPurchaseDecision.NotProcessedYet end
-  -- Do not let an autosave overwrite the receipt update (or vice versa).
+  -- Ensure the live profile exists before serializing the receipt transaction.
+  local liveProfile=loadProfile(buyer)
+  if type(liveProfile)~=&quot;table&quot; then
+   warn(&quot;Vesper receipt: profile unavailable; Roblox will retry&quot;,receipt.PurchaseId)
+   return Enum.ProductPurchaseDecision.NotProcessedYet
+  end
   while saving[buyer] do task.wait(.1) end
   saving[buyer]=true
   local ok,updated=pcall(function()
    if not collection then error(&quot;VesperCollectionV3 unavailable&quot;) end
-    return collection:UpdateAsync(&quot;u&quot;..receipt.PlayerId,function(data)
-    data=data or freshProfile()
-    data.processedReceipts=data.processedReceipts or {}
+   return collection:UpdateAsync(&quot;u&quot;..receipt.PlayerId,function(data)
+    data=type(data)==&quot;table&quot; and data or freshProfile()
+    data.processedReceipts=type(data.processedReceipts)==&quot;table&quot; and data.processedReceipts or {}
     if data.processedReceipts[receipt.PurchaseId] then return data end
-    data.coins=(data.coins or 0)+product.coins
+    data.coins=math.max(0,tonumber(data.coins) or 0)+product.coins
     data.processedReceipts[receipt.PurchaseId]=true
     return data
    end)
   end)
-  if ok and type(updated)==&quot;table&quot; then
-   -- Keep the live server profile in sync with the authoritative saved balance.
-   profiles[buyer]=updated
-  end
   saving[buyer]=nil
   if not ok or type(updated)~=&quot;table&quot; then
    warn(&quot;Vesper receipt was not saved; Roblox will retry:&quot;,receipt.PurchaseId,updated)
    return Enum.ProductPurchaseDecision.NotProcessedYet
   end
+  -- Update the in-memory profile only after the receipt is durably recorded.
+  profiles[buyer]=updated
   coinsGranted:FireClient(buyer,updated.coins or 0,product.coins)
   return Enum.ProductPurchaseDecision.PurchaseGranted
  elseif isSupportProduct(receipt.ProductId) then
@@ -460,242 +463,6 @@ Marketplace.ProcessReceipt=function(receipt)
  end
  return Enum.ProductPurchaseDecision.NotProcessedYet
 end
-game:BindToClose(function()
- local pending=0
- for p in pairs(profiles) do
-  pending+=1
-  task.spawn(function() saveProfile(p); pending-=1 end)
- end
- local deadline=os.clock()+25
- while pending&gt;0 and os.clock()&lt;deadline do task.wait(.1) end
-end)
-
-local RS=game:GetService(&quot;ReplicatedStorage&quot;)
-local RunService=game:GetService(&quot;RunService&quot;)
-local Http=game:GetService(&quot;HttpService&quot;)
-local Teleport=game:GetService(&quot;TeleportService&quot;)
-local memory=game:GetService(&quot;MemoryStoreService&quot;)
-local function safeHashMap(name)
- local ok,result=pcall(function() return memory:GetHashMap(name) end)
- if not ok then warn(&quot;Vesper matchmaking: MemoryStore unavailable (&quot;..name..&quot;): &quot;..tostring(result)) end
- return ok and result or nil
-end
-local queues=safeHashMap(&quot;VesperRankQueueV3&quot;)
-local rooms=safeHashMap(&quot;VesperRankRoomsV3&quot;)
-local event=Instance.new(&quot;RemoteEvent&quot;); event.Name=&quot;VesperMatch&quot;; event.Parent=RS
-local matches,waiting,localQueue,invites,arrivals={},{},{},{},{}
-local studio=RunService:IsStudio()
-local function send(p,...) if p and p.Parent==Players then event:FireClient(p,...) end end
-local function boardKey(b,side,r,ep)
- local parts={tostring(side),tostring(ep or 0)}
- for i=1,64 do parts[#parts+1]=tostring(b[i]) end
- for _,i in ipairs({-10,-20,1,8,57,64}) do parts[#parts+1]=r[i] and &quot;1&quot; or &quot;0&quot; end
- return table.concat(parts,&quot;,&quot;)
-end
-local function finish(m,winner,reason,leaver)
- if m.finished then return end
- m.finished=true
- local a,b=m.players[1],m.players[2]
- local qa,qb=loadProfile(a),loadProfile(b)
- local rated=m.rated and m.plies&gt;=4
- if rated then
-  local expected=1/(1+10^((qb.elo-qa.elo)/400))
-  local result=winner==1 and 1 or winner==2 and 0 or .5
-  local delta=math.floor(32*(result-expected)+.5)
-  qa.elo=math.max(100,qa.elo+delta); qb.elo=math.max(100,qb.elo-delta)
-  for _,entry in ipairs({{a,qa},{b,qb}}) do task.spawn(function()
-   if rankStore then pcall(function() rankStore:SetAsync(tostring(entry[1].UserId),entry[2].elo) end) end
-  end) end
- end
- for i,p in ipairs(m.players) do
-  matches[p]=nil
-  local q=i==1 and qa or qb
-  local stats={captures=m.stats[i].captures,checks=m.stats[i].checks,win=winner==i,ranked=rated}
-  if rated then recordGame(p,stats) else saveProfile(p) end
-  if p~=leaver then send(p,&quot;end&quot;,(winner==1 and &quot;White wins&quot; or winner==2 and &quot;Black wins&quot; or &quot;Draw&quot;)..&quot; / &quot;..reason..&quot; / Elo &quot;..q.elo) end
- end
-end
-local function start(a,b,c,rated)
- if not a or not b or a==b or matches[a] or matches[b] then return end
- local board=engine.start(); local rights=engine.rights()
- local m={players={a,b},board=board,side=1,rights=rights,base=c.base,moveLog={},clocks={c.base,c.base},
-  inc=c.inc,stamp=os.clock(),rated=rated,stats={{captures=0,checks=0},{captures=0,checks=0}},
-  positions={},plies=0}
- m.positions[boardKey(board,1,rights,nil)]=1
- matches[a]=m; matches[b]=m; waiting[a]=nil; waiting[b]=nil; localQueue[a]=nil; localQueue[b]=nil
- send(a,&quot;start&quot;,1,c.base,loadProfile(a).elo); send(b,&quot;start&quot;,-1,c.base,loadProfile(b).elo)
-end
-local function removeTicket(p)
- local w=waiting[p]; waiting[p]=nil; localQueue[p]=nil
- if w and not studio and queues then
-  task.spawn(function() pcall(function() queues:UpdateAsync(w.control,function(list)
-   local out={}; for _,e in ipairs(list or {}) do if e.token~=w.token then out[#out+1]=e end end
-   return out
-  end,60) end) end)
- end
-end
-local function updateQueue(p,w)
- if waiting[p]~=w or p.Parent~=Players then return end
- if studio then
-  local c=findControl(w.control); local rating=loadProfile(p).elo
-  for other,id in pairs(localQueue) do
-   if other~=p and id==w.control and other.Parent==Players then start(other,p,c,true); return end
-  end
-  localQueue[p]=w.control; return
- end
- local now=os.time(); local room=Http:GenerateGUID(false); local rating=loadProfile(p).elo
- local ok,list=pcall(function() return queues:UpdateAsync(w.control,function(old)
-  local live={}; local mine
-  for _,e in ipairs(old or {}) do
-   if now-e.seen&lt;35 then live[#live+1]=e; if e.token==w.token then mine=e end end
-  end
-  if not mine then
-   if #live&gt;=80 then return live end
-   mine={uid=p.UserId,elo=rating,token=w.token,seen=now,joined=now}; live[#live+1]=mine
-  end
-  mine.seen=now
-  if not mine.room then
-   local best,dist
-   for _,e in ipairs(live) do
-    local tolerance=math.min(600,100+math.max(now-mine.joined,now-e.joined)*12)
-    local d=math.abs(e.elo-mine.elo)
-    if e.uid~=mine.uid and not e.room and d&lt;=tolerance and (not dist or d&lt;dist) then best=e; dist=d end
-   end
-   if best then
-    mine.room=room; mine.other=best.uid; mine.white=best.uid
-    best.room=room; best.other=mine.uid; best.white=best.uid
-   end
-  end
-  return live
- end,60) end)
- if not ok or waiting[p]~=w then return end
- for _,e in ipairs(list or {}) do if e.token==w.token and e.room then
-  local ids={e.white,e.white==e.uid and e.other or e.uid}
-  local saved=rooms and pcall(function() rooms:SetAsync(e.room,{ids=ids,control=w.control},120) end) or false
-  if not saved then return end
-  local options=Instance.new(&quot;TeleportOptions&quot;); options.ReservedServerId=e.room
-  options:SetTeleportData({room=e.room})
-  waiting[p]=nil
-  local teleported=pcall(function() Teleport:TeleportAsync(game.PlaceId,{p},options) end)
-  if not teleported then send(p,&quot;queueError&quot;,&quot;Teleport failed. Please try again.&quot;) end
-  return
- end end
-end
-local function joined(p)
- task.spawn(loadProfile,p)
- if studio then return end
- local data=p:GetJoinData().TeleportData
- if type(data)~=&quot;table&quot; or type(data.room)~=&quot;string&quot; then return end
- local ok,room=false,nil
-  if rooms then ok,room=pcall(function() return rooms:GetAsync(data.room) end) end
- if not ok or not room or not table.find(room.ids,p.UserId) then return end
- local c=findControl(room.control); if not c then return end
- arrivals[data.room]=arrivals[data.room] or {}
- arrivals[data.room][p.UserId]=p
- local a=arrivals[data.room][room.ids[1]]; local b=arrivals[data.room][room.ids[2]]
- if a and b then arrivals[data.room]=nil; start(a,b,c,true)
- else
-  local id=data.room
-  task.delay(45,function()
-   if arrivals[id] and p.Parent==Players then arrivals[id]=nil; send(p,&quot;queueError&quot;,&quot;Opponent did not arrive. Return to the menu.&quot;) end
-  end)
- end
-end
-Players.PlayerAdded:Connect(joined)
-for _,p in ipairs(Players:GetPlayers()) do task.spawn(joined,p) end
-event.OnServerEvent:Connect(function(p,action,a,z,promo)
- if action==&quot;sync&quot; then
-  local m=matches[p]
-  if m and not m.finished then
-   local slot=m.players[1]==p and 1 or 2
-   send(p,&quot;start&quot;,slot==1 and 1 or -1,m.base)
-   for _,move in ipairs(m.moveLog) do send(p,&quot;move&quot;,move.a,move.z,move.promo) end
-  end
-  return
- end
- if action==&quot;leave&quot; then
-  removeTicket(p); local m=matches[p]
-  if m then finish(m,m.players[1]==p and 2 or 1,&quot;Forfeit&quot;,p) end
-  return
- end
- if action==&quot;queue&quot; then
-  if matches[p] or waiting[p] or not findControl(a) then return end
-  local w={control=a,token=Http:GenerateGUID(false)}; waiting[p]=w
-  task.spawn(updateQueue,p,w); return
- end
- if action==&quot;invite&quot; and type(a)==&quot;number&quot; and not matches[p] then
-  local other=Players:GetPlayerByUserId(a)
-  if other and other~=p and not matches[other] then invites[other]={from=p,expires=os.clock()+30}; send(other,&quot;invite&quot;,p.DisplayName,p.UserId) end
-  return
- end
- if action==&quot;accept&quot; then
-  local inv=invites[p]; invites[p]=nil
-  if inv and inv.expires&gt;os.clock() and inv.from.Parent==Players then start(inv.from,p,findControl(&quot;5+3&quot;),false) end
-  return
- end
- if action==&quot;decline&quot; then invites[p]=nil; return end
- local m=matches[p]; if not m or m.finished then return end
- local slot=m.players[1]==p and 1 or 2
- if action==&quot;resign&quot; then finish(m,3-slot,&quot;Resignation&quot;); return end
- if action==&quot;draw&quot; then
-  if m.drawFrom==3-slot then finish(m,0,&quot;Agreement&quot;) else m.drawFrom=slot; send(m.players[3-slot],&quot;drawOffer&quot;) end
-  return
- end
- if action~=&quot;move&quot; or (m.side==1 and 1 or 2)~=slot then return end
- local now=os.clock(); local remain=m.clocks[slot]-(now-m.stamp)
- if remain&lt;=0 then finish(m,3-slot,&quot;Time&quot;); return end
- local chosen
- for _,move in ipairs(engine.legal(m.board,m.side,m.rights,m.ep)) do
-  if move.a==a and move.z==z then chosen=move; break end
- end
- if not chosen then return end
- chosen.promo=({[2]=true,[3]=true,[4]=true,[5]=true})[promo] and promo or 5
- local piece=m.board[chosen.a]
- local capture=m.board[chosen.z]~=0 or chosen.ep
- if capture then m.stats[slot].captures+=1 end
- m.board=engine.apply(m.board,chosen); m.rights=engine.nextRights(m.rights,chosen,piece)
- m.ep=chosen.double and (chosen.a+chosen.z)/2 or nil; m.side=-m.side; m.plies+=1
- m.moveLog[#m.moveLog+1]={a=chosen.a,z=chosen.z,promo=chosen.promo}
- if engine.check(m.board,m.side) then m.stats[slot].checks+=1 end
- m.clocks[slot]=remain+m.inc; m.stamp=now; m.drawFrom=nil
- m.half=(math.abs(piece)==1 or capture) and 0 or (m.half or 0)+1
- local key=boardKey(m.board,m.side,m.rights,m.ep); m.positions[key]=(m.positions[key] or 0)+1
- for _,player in ipairs(m.players) do send(player,&quot;move&quot;,chosen.a,chosen.z,chosen.promo) end
- local legal=engine.legal(m.board,m.side,m.rights,m.ep)
- if #legal==0 then finish(m,engine.check(m.board,m.side) and slot or 0,engine.check(m.board,m.side) and &quot;Checkmate&quot; or &quot;Stalemate&quot;)
- elseif m.positions[key]&gt;=3 then finish(m,0,&quot;Threefold repetition&quot;)
- elseif m.half&gt;=100 then finish(m,0,&quot;Fifty-move rule&quot;) end
-end)
-Players.PlayerRemoving:Connect(function(p)
- removeTicket(p); local m=matches[p]; if m then finish(m,m.players[1]==p and 2 or 1,&quot;Forfeit&quot;,p) end
- saveProfile(p)
- profiles[p]=nil
-end)
--- Periodic server-side autosave. The same save path is used for retries and shutdown.
-task.spawn(function()
- while task.wait(60) do
-  for p in pairs(profiles) do
-   if p.Parent==Players then task.spawn(saveProfile,p) end
-  end
- end
-end)
-task.spawn(function()
- while task.wait(1) do
-  local seen={}
-  for _,m in pairs(matches) do if not seen[m] and not m.finished then
-   seen[m]=true; local slot=m.side==1 and 1 or 2
-   local remaining=m.clocks[slot]-(os.clock()-m.stamp)
-   if remaining&lt;=0 then finish(m,3-slot,&quot;Time&quot;)
-   else
-    local times={m.clocks[1],m.clocks[2]}; times[slot]=remaining
-    for _,p in ipairs(m.players) do send(p,&quot;clock&quot;,math.ceil(times[1]),math.ceil(times[2])) end
-   end
-  end end
- end
-end)
-task.spawn(function()
- while task.wait(5) do for p,w in pairs(waiting) do task.spawn(updateQueue,p,w) end end
-end)
 </ProtectedString>
    </Properties>
   </Item>
@@ -712,12 +479,12 @@ end)
     <Properties>
      <string name="Name">VesperChess</string>
      <ProtectedString name="Source">local controls={
- {id="1+0",base=60,inc=0,group="Bullet"},{id="1+1",base=60,inc=1,group="Bullet"},
- {id="2+1",base=120,inc=1,group="Bullet"},{id="3+0",base=180,inc=0,group="Blitz"},
- {id="3+2",base=180,inc=2,group="Blitz"},{id="4+1",base=240,inc=1,group="Blitz"},
- {id="5+0",base=300,inc=0,group="Blitz"},{id="5+3",base=300,inc=3,group="Blitz"},
- {id="10+0",base=600,inc=0,group="Rapid"},{id="10+5",base=600,inc=5,group="Rapid"},
- {id="15+10",base=900,inc=10,group="Rapid"},{id="30+0",base=1800,inc=0,group="Classical"},
+ {id=&quot;1+0&quot;,base=60,inc=0,group=&quot;Bullet&quot;},{id=&quot;1+1&quot;,base=60,inc=1,group=&quot;Bullet&quot;},
+ {id=&quot;2+1&quot;,base=120,inc=1,group=&quot;Bullet&quot;},{id=&quot;3+0&quot;,base=180,inc=0,group=&quot;Blitz&quot;},
+ {id=&quot;3+2&quot;,base=180,inc=2,group=&quot;Blitz&quot;},{id=&quot;4+1&quot;,base=240,inc=1,group=&quot;Blitz&quot;},
+ {id=&quot;5+0&quot;,base=300,inc=0,group=&quot;Blitz&quot;},{id=&quot;5+3&quot;,base=300,inc=3,group=&quot;Blitz&quot;},
+ {id=&quot;10+0&quot;,base=600,inc=0,group=&quot;Rapid&quot;},{id=&quot;10+5&quot;,base=600,inc=5,group=&quot;Rapid&quot;},
+ {id=&quot;15+10&quot;,base=900,inc=10,group=&quot;Rapid&quot;},{id=&quot;30+0&quot;,base=1800,inc=0,group=&quot;Classical&quot;},
 }
 local function findControl(id)
  for _,c in ipairs(controls) do if c.id==id then return c end end
@@ -725,55 +492,55 @@ end
 local botRatings={400,700,1000,1300,1600,1900,2200,2500}
 -- Keep these IDs and displayed prices in sync with ServerScriptService/Matches.
 local coinProducts={
- {name="500 Coins",id=3754400553,price=29},
- {name="1,500 Coins",id=3754404241,price=79},
- {name="5,000 Coins",id=3754404641,price=199},
- {name="12,000 Coins",id=3754405559,price=399},
- {name="30,000 Coins",id=3754406098,price=799},
+ {name=&quot;500 Coins&quot;,id=3754400553,price=29},
+ {name=&quot;1,500 Coins&quot;,id=3754404241,price=79},
+ {name=&quot;5,000 Coins&quot;,id=3754404641,price=199},
+ {name=&quot;12,000 Coins&quot;,id=3754405559,price=399},
+ {name=&quot;30,000 Coins&quot;,id=3754406098,price=799},
 }
 local supportProducts={
- {name="Small Support",id=3754408831,price=19},
- {name="Medium Support",id=3754409526,price=49},
- {name="Large Support",id=3754414049,price=99},
- {name="Premium Support",id=3754415561,price=249},
- {name="Legendary Support",id=3754416719,price=499},
+ {name=&quot;Small Support&quot;,id=3754408831,price=19},
+ {name=&quot;Medium Support&quot;,id=3754409526,price=49},
+ {name=&quot;Large Support&quot;,id=3754414049,price=99},
+ {name=&quot;Premium Support&quot;,id=3754415561,price=249},
+ {name=&quot;Legendary Support&quot;,id=3754416719,price=499},
 }
 
-local Players=game:GetService("Players")
-local Tween=game:GetService("TweenService")
-local Run=game:GetService("RunService")
-local UIS=game:GetService("UserInputService")
-local RS=game:GetService("ReplicatedStorage")
+local Players=game:GetService(&quot;Players&quot;)
+local Tween=game:GetService(&quot;TweenService&quot;)
+local Run=game:GetService(&quot;RunService&quot;)
+local UIS=game:GetService(&quot;UserInputService&quot;)
+local RS=game:GetService(&quot;ReplicatedStorage&quot;)
 local player=Players.LocalPlayer
-local remote=RS:FindFirstChild("VesperMatch")
-local profileRemote=RS:WaitForChild("VesperProfile",20)
-local saveStatusRemote=RS:WaitForChild("VesperSaveStatus",20)
-local lastSaveStatus="Autosave: active · every 60 seconds"
+local remote=RS:FindFirstChild(&quot;VesperMatch&quot;)
+local profileRemote=RS:WaitForChild(&quot;VesperProfile&quot;,20)
+local saveStatusRemote=RS:WaitForChild(&quot;VesperSaveStatus&quot;,20)
+local lastSaveStatus=&quot;Autosave: active · every 60 seconds&quot;
 local C=Color3.fromRGB
 local ink=C(12,12,25); local panel=C(27,25,46); local edge=C(61,56,88)
 local lime=C(192,249,72); local white=C(246,245,255); local muted=C(163,164,192)
 local violet=C(155,99,255); local cyan=C(84,208,238); local pink=C(255,91,138)
-local gui=Instance.new("ScreenGui"); gui.Name="VesperChess"; gui.IgnoreGuiInset=true; gui.ResetOnSpawn=false
+local gui=Instance.new(&quot;ScreenGui&quot;); gui.Name=&quot;VesperChess&quot;; gui.IgnoreGuiInset=true; gui.ResetOnSpawn=false
 -- Let Roblox's native experience-localization system translate UI strings.
 -- GetTranslatorForPlayerAsync only reads translations already published by the
 -- experience; it does not machine-translate arbitrary text at runtime.
-gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; gui.Parent=player:WaitForChild("PlayerGui")
+gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; gui.Parent=player:WaitForChild(&quot;PlayerGui&quot;)
 
 local function registerTranslatable(object)
- if object and object:IsA("GuiObject") then object.AutoLocalize=true end
+ if object and object:IsA(&quot;GuiObject&quot;) then object.AutoLocalize=true end
 end
 local function box(p,s,pos,col,z)
- local f=Instance.new("Frame"); f.BorderSizePixel=0; f.BackgroundColor3=col; f.Size=s; f.Position=pos; f.ZIndex=z or 1; f.Parent=p; return f
+ local f=Instance.new(&quot;Frame&quot;); f.BorderSizePixel=0; f.BackgroundColor3=col; f.Size=s; f.Position=pos; f.ZIndex=z or 1; f.Parent=p; return f
 end
-local function corner(f,n) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,n); c.Parent=f end
+local function corner(f,n) local c=Instance.new(&quot;UICorner&quot;); c.CornerRadius=UDim.new(0,n); c.Parent=f end
 local function gradient(f,a,b,angle)
- local g=Instance.new("UIGradient"); g.Color=ColorSequence.new(a,b); g.Rotation=angle or 30; g.Parent=f; return g
+ local g=Instance.new(&quot;UIGradient&quot;); g.Color=ColorSequence.new(a,b); g.Rotation=angle or 30; g.Parent=f; return g
 end
 local function stroke(f,col,alpha)
- local s=Instance.new("UIStroke"); s.Color=col; s.Transparency=alpha or 0; s.Thickness=1; s.Parent=f
+ local s=Instance.new(&quot;UIStroke&quot;); s.Color=col; s.Transparency=alpha or 0; s.Thickness=1; s.Parent=f
 end
 local function txt(p,t,x,y,w,h,sz,col,z,font)
- local l=Instance.new("TextLabel"); l.AutoLocalize=true; l.BackgroundTransparency=1; l.Size=UDim2.fromOffset(w,h); l.Position=UDim2.fromOffset(x,y)
+ local l=Instance.new(&quot;TextLabel&quot;); l.AutoLocalize=true; l.BackgroundTransparency=1; l.Size=UDim2.fromOffset(w,h); l.Position=UDim2.fromOffset(x,y)
  l.Text=t; l.TextColor3=col or white; l.TextSize=sz; l.Font=font or Enum.Font.GothamBold
  l.TextXAlignment=Enum.TextXAlignment.Left; l.TextYAlignment=Enum.TextYAlignment.Center; l.TextWrapped=true; l.ZIndex=z or 2; l.Parent=p; registerTranslatable(l); return l
 end
@@ -781,11 +548,11 @@ local function anim(o,d,props)
  local t=Tween:Create(o,TweenInfo.new(d,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),props); t:Play(); return t
 end
 local function button(p,t,x,y,w,h,fn,col,z)
- local b=Instance.new("TextButton"); b.AutoLocalize=true; b.AutoButtonColor=false; b.Text=t; b.Font=Enum.Font.GothamBold; b.TextSize=18
+ local b=Instance.new(&quot;TextButton&quot;); b.AutoLocalize=true; b.AutoButtonColor=false; b.Text=t; b.Font=Enum.Font.GothamBold; b.TextSize=18
  b.TextColor3=white; b.TextStrokeColor3=ink; b.TextStrokeTransparency=.72; b.BackgroundColor3=col or panel; b.BorderSizePixel=0; b.Position=UDim2.fromOffset(x,y); b.Size=UDim2.fromOffset(w,h)
  b.ZIndex=z or 3; b.Parent=p; corner(b,13); stroke(b,(col or panel):Lerp(white,.32),.12)
  local base=col or panel
- local scale=Instance.new("UIScale"); scale.Scale=1; scale.Parent=b
+ local scale=Instance.new(&quot;UIScale&quot;); scale.Scale=1; scale.Parent=b
  b.MouseEnter:Connect(function()
   anim(b,.14,{BackgroundColor3=base:Lerp(white,.16)})
   anim(scale,.14,{Scale=1.025})
@@ -798,15 +565,15 @@ local function button(p,t,x,y,w,h,fn,col,z)
 end
 -- PHONK LOADSCREEN v1: a short branded startup sequence, never an infinite wait.
 local loadingOverlay=box(gui,UDim2.fromScale(1,1),UDim2.new(),ink,100)
-loadingOverlay.Name="VesperLoadingScreen"
+loadingOverlay.Name=&quot;VesperLoadingScreen&quot;
 gradient(loadingOverlay,C(30,18,57),C(7,12,25),28)
-local loadTitle=txt(loadingOverlay,"VESPER",0,0,420,76,52,lime,102,Enum.Font.GothamBlack)
+local loadTitle=txt(loadingOverlay,&quot;VESPER&quot;,0,0,420,76,52,lime,102,Enum.Font.GothamBlack)
 loadTitle.AnchorPoint=Vector2.new(.5,.5); loadTitle.Position=UDim2.fromScale(.5,.43); loadTitle.TextXAlignment=Enum.TextXAlignment.Center
-local loadSub=txt(loadingOverlay,"CHESS  /  PHONK REBORN",0,0,420,32,16,white,102)
+local loadSub=txt(loadingOverlay,&quot;CHESS  /  PHONK REBORN&quot;,0,0,420,32,16,white,102)
 loadSub.AnchorPoint=Vector2.new(.5,.5); loadSub.Position=UDim2.fromScale(.5,.51); loadSub.TextXAlignment=Enum.TextXAlignment.Center
 local loadTrack=box(loadingOverlay,UDim2.fromOffset(280,5),UDim2.new(.5,-140,.59,0),C(54,47,82),102); corner(loadTrack,6)
 local loadFill=box(loadTrack,UDim2.fromScale(.08,1),UDim2.new(),lime,103); corner(loadFill,6)
-local loadStatus=txt(loadingOverlay,"Preparing the board...",0,0,420,26,13,muted,102)
+local loadStatus=txt(loadingOverlay,&quot;Preparing the board...&quot;,0,0,420,26,13,muted,102)
 loadStatus.AnchorPoint=Vector2.new(.5,.5); loadStatus.Position=UDim2.fromScale(.5,.64); loadStatus.TextXAlignment=Enum.TextXAlignment.Center
 task.spawn(function()
  for n=1,12 do
@@ -817,11 +584,11 @@ task.spawn(function()
 end)
 local function finishLoading(message)
  if not loadingOverlay or not loadingOverlay.Parent then return end
- loadStatus.Text=message or "Ready"
+ loadStatus.Text=message or &quot;Ready&quot;
  anim(loadingOverlay,.35,{BackgroundTransparency=1})
  for _,o in ipairs(loadingOverlay:GetDescendants()) do
-  if o:IsA("GuiObject") then anim(o,.25,{BackgroundTransparency=1}) end
-  if o:IsA("TextLabel") then anim(o,.25,{TextTransparency=1}) end
+  if o:IsA(&quot;GuiObject&quot;) then anim(o,.25,{BackgroundTransparency=1}) end
+  if o:IsA(&quot;TextLabel&quot;) then anim(o,.25,{TextTransparency=1}) end
  end
  task.delay(.4,function() if loadingOverlay then loadingOverlay:Destroy() end end)
 end
@@ -837,7 +604,7 @@ for n=1,75 do
 end
 local stage=box(gui,UDim2.fromOffset(1100,720),UDim2.fromScale(.5,.5),ink,2)
 stage.BackgroundTransparency=1; stage.AnchorPoint=Vector2.new(.5,.5)
-local scale=Instance.new("UIScale",stage)
+local scale=Instance.new(&quot;UIScale&quot;,stage)
 local function resize()
  local camera=workspace.CurrentCamera
  local v=camera and camera.ViewportSize or Vector2.new(1100,720)
@@ -845,10 +612,10 @@ local function resize()
 end
 local function bindCamera()
  local camera=workspace.CurrentCamera
- if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(resize) end
+ if camera then camera:GetPropertyChangedSignal(&quot;ViewportSize&quot;):Connect(resize) end
  resize()
 end
-workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCamera)
+workspace:GetPropertyChangedSignal(&quot;CurrentCamera&quot;):Connect(bindCamera)
 bindCamera()
 -- Positive pieces are White. Types are pawn, knight, bishop, rook, queen, king.
 local initial={4,2,3,5,6,3,2,4,1,1,1,1,1,1,1,1}
@@ -968,31 +735,58 @@ local function evaluate(b,s)
 end
 
 local aiLevel=2
-local function choose(b,s,r,e)
- local moves=legal(b,s,r,e)
- if #moves==0 then return nil end
- local noise=({420,300,190,110,65,35,15,4})[aiLevel] or 110
- local depth=aiLevel&gt;=3
- local best,score=nil,-math.huge
- for i,m in ipairs(moves) do
-  local n=apply(b,m); local val=evaluate(n,s)
-  if depth then
-   local nr=nextRights(r,m,b[m.a]); local ne=m.double and (m.a+m.z)/2 or nil
-   local replies=legal(n,-s,nr,ne)
-   if #replies==0 then val=check(n,-s) and 100000 or 0
-   else
-    local worst=math.huge
-    for _,q in ipairs(replies) do worst=math.min(worst,evaluate(apply(n,q),s)) end
-    val=worst*.9+val*.1
-   end
-  end
-  val+= (math.random()*2-1)*noise
-  if val&gt;score then best=m; score=val end
-  if depth and i%12==0 and game:GetService("RunService"):IsClient() then task.wait() end
+local function moveOrder(moves,b)
+ table.sort(moves,function(a,z)
+  local ac=b[a.z]~=0 and 1 or 0
+  local zc=b[z.z]~=0 and 1 or 0
+  if ac~=zc then return ac&gt;zc end
+  local ap=a.promo and 1 or 0; local zp=z.promo and 1 or 0
+  if ap~=zp then return ap&gt;zp end
+  return (values[math.abs(b[a.z] or 0)] or 0)&gt;(values[math.abs(b[z.z] or 0)] or 0)
+ end)
+ return moves
+end
+local function searchPosition(board,turn,rights,enPassant,depth,alpha,beta,rootSide)
+ local moves=legal(board,turn,rights,enPassant)
+ if #moves==0 then
+  if check(board,turn) then return -100000-depth end
+  return 0
+ end
+ if depth&lt;=0 then return evaluate(board,rootSide) end
+ moveOrder(moves,board)
+ local best=-math.huge
+ for _,move in ipairs(moves) do
+  local nextBoard=apply(board,move)
+  local nextRights=nextRights(rights,move,board[move.a])
+  local nextEp=move.double and (move.a+move.z)/2 or nil
+  local score=-searchPosition(nextBoard,-turn,nextRights,nextEp,depth-1,-beta,-alpha,rootSide)
+  if score&gt;best then best=score end
+  if score&gt;alpha then alpha=score end
+  if alpha&gt;=beta then break end
  end
  return best
 end
-
+local function choose(board,turn,rights,enPassant)
+ local moves=legal(board,turn)
+ if #moves==0 then return nil end
+ moveOrder(moves,board)
+ local depths={1,1,2,2,3,3,3,4}
+ local depth=depths[aiLevel] or 2
+ local bestMove=nil
+ local bestScore=-math.huge
+ local alpha=-math.huge
+ local beta=math.huge
+ for index,move in ipairs(moves) do
+  local nextBoard=apply(board,move)
+  local nextRights=nextRights(rights,move,board[move.a])
+  local nextEp=move.double and (move.a+move.z)/2 or nil
+  local score=-searchPosition(nextBoard,-turn,nextRights,nextEp,depth-1,-beta,-alpha,turn)
+  if score&gt;bestScore then bestScore=score; bestMove=move end
+  if score&gt;alpha then alpha=score end
+  if game:GetService(&quot;RunService&quot;):IsClient() and index%5==0 then task.wait() end
+ end
+ return bestMove
+end
 -- Original vector silhouettes, drawn in a 64 by 64 coordinate space.
 local silhouettes={
  [1]={{{26,29},{38,29},{39,39},{43,46},{46,49},{18,49},{21,46},{25,39}}},
@@ -1026,12 +820,12 @@ local function intervals(polys,y)
 end
 local function rect(p,x,y,w,h,col,z)
  if w&lt;=0 or h&lt;=0 then return end
- local f=Instance.new("Frame"); f.BorderSizePixel=0; f.BackgroundColor3=col
+ local f=Instance.new(&quot;Frame&quot;); f.BorderSizePixel=0; f.BackgroundColor3=col
  f.Position=UDim2.fromScale(x/64,y/64); f.Size=UDim2.fromScale(w/64,h/64); f.ZIndex=z or 4; f.Parent=p
  return f
 end
 local function drawPiece(parent,piece)
- local frame=Instance.new("Frame"); frame.Name="Piece"; frame.BackgroundTransparency=1; frame.BorderSizePixel=0
+ local frame=Instance.new(&quot;Frame&quot;); frame.Name=&quot;Piece&quot;; frame.BackgroundTransparency=1; frame.BorderSizePixel=0
  frame.Size=UDim2.fromScale(1,1); frame.ZIndex=4; frame.Parent=parent
  local kind=math.abs(piece); local shapes={}
  for _,p in ipairs(silhouettes[kind]) do table.insert(shapes,p) end
@@ -1048,7 +842,7 @@ local function drawPiece(parent,piece)
  end
  local white=piece&gt;0; local outline=white and Color3.fromRGB(42,37,53) or Color3.fromRGB(12,16,28)
  local shadow=rect(frame,13,57,40,5,Color3.fromRGB(13,15,30),3)
- if shadow then shadow.BackgroundTransparency=.55; local c=Instance.new("UICorner",shadow); c.CornerRadius=UDim.new(1,0) end
+ if shadow then shadow.BackgroundTransparency=.55; local c=Instance.new(&quot;UICorner&quot;,shadow); c.CornerRadius=UDim.new(1,0) end
  for row=0,31 do
   local y=row*2
   for _,s in ipairs(rows[row]) do
@@ -1076,68 +870,68 @@ local function drawPiece(parent,piece)
   if glint then glint.Rotation=45 end
  end
  if kind==2 then
-  local eye=rect(frame,26,20,3,3,outline,7); local c=Instance.new("UICorner",eye); c.CornerRadius=UDim.new(1,0)
+  local eye=rect(frame,26,20,3,3,outline,7); local c=Instance.new(&quot;UICorner&quot;,eye); c.CornerRadius=UDim.new(1,0)
  elseif kind==3 then
   local cut=rect(frame,30,21,2,9,outline,7); cut.Rotation=35
  end
  return frame
 end
 
-local sound=Instance.new("Sound"); sound.Name="VesperOriginal"; sound.Looped=true; sound.Volume=.42
+local sound=Instance.new(&quot;Sound&quot;); sound.Name=&quot;VesperOriginal&quot;; sound.Looped=true; sound.Volume=.42
 local audioId=100858281238339 -- Replace with the uploaded Vesper Original audio asset ID.
-if audioId&gt;0 then sound.SoundId="rbxassetid://"..audioId end
-sound.Parent=game:GetService("SoundService")
-local purchaseSound=Instance.new("Sound")
-purchaseSound.Name="VesperPurchaseChime"
-purchaseSound.SoundId="rbxassetid://6026984224"
+if audioId&gt;0 then sound.SoundId=&quot;rbxassetid://&quot;..audioId end
+sound.Parent=game:GetService(&quot;SoundService&quot;)
+local purchaseSound=Instance.new(&quot;Sound&quot;)
+purchaseSound.Name=&quot;VesperPurchaseChime&quot;
+purchaseSound.SoundId=&quot;rbxassetid://6026984224&quot;
 purchaseSound.Volume=.65
-purchaseSound.Parent=game:GetService("SoundService")
+purchaseSound.Parent=game:GetService(&quot;SoundService&quot;)
 local function playPurchaseSound()
  local oneShot=purchaseSound:Clone()
- oneShot.Parent=game:GetService("SoundService")
+ oneShot.Parent=game:GetService(&quot;SoundService&quot;)
  oneShot:Play()
- game:GetService("Debris"):AddItem(oneShot,4)
+ game:GetService(&quot;Debris&quot;):AddItem(oneShot,4)
 end
 local profile={coins=100,shards=0,equipped={1,2},board=1,trail=1,burst=1,entrance=1,mastery={0,0,0,0,0,0},daily={games=0,captures=0,checks=0,wins=0,bots=0,claimed={}},elo=1200,favorites={},owned={1,4,7,10}}
 local function request(action,...)
- if not profileRemote then return false,"PROFILE_SERVICE_UNAVAILABLE" end
+ if not profileRemote then return false,&quot;PROFILE_SERVICE_UNAVAILABLE&quot; end
  local ok,v,result=pcall(function(...) return profileRemote:InvokeServer(action,...) end,...)
- if ok and type(v)=="table" then profile=v; return true,result end
- warn("VesperProfile request failed:",action,v)
- return false,"REQUEST_FAILED"
+ if ok and type(v)==&quot;table&quot; then profile=v; return true,result end
+ warn(&quot;VesperProfile request failed:&quot;,action,v)
+ return false,&quot;REQUEST_FAILED&quot;
 end
-local coinsGrantedRemote=RS:WaitForChild("VesperCoinsGranted",30)
+local coinsGrantedRemote=RS:WaitForChild(&quot;VesperCoinsGranted&quot;,30)
 if coinsGrantedRemote then
  coinsGrantedRemote.OnClientEvent:Connect(function()
   -- Refresh only after the server confirms the receipt has been persisted.
-  if request("load") then
+  if request(&quot;load&quot;) then
    playPurchaseSound()
    render()
-   local notice=popup("COINS ADDED","Your Robux purchase was confirmed and your coins are now in your wallet.")
-   button(notice,"CONTINUE",345,390,210,52,closeModal,C(72,48,112),23)
+   local notice=popup(&quot;COINS ADDED&quot;,&quot;Your Robux purchase was confirmed and your coins are now in your wallet.&quot;)
+   button(notice,&quot;CONTINUE&quot;,345,390,210,52,closeModal,C(72,48,112),23)
   end
  end)
 end
 local tracks={
-{name="Vesper Original",bpm=140,a=C(192,249,72),b=C(155,99,255),id=100858281238339},
-{name="Neon Gambit",bpm=142,a=C(99,230,255),b=C(185,90,255),id=108607548201778},
-{name="Obsidian Drive",bpm=136,a=C(164,122,255),b=C(243,65,134),id=112746729340786},
-{name="Silver Rook",bpm=148,a=C(184,233,255),b=C(91,143,255),id=115696299217258},
-{name="Crimson Tempo",bpm=154,a=C(255,71,117),b=C(255,154,85),id=103878150620237},
-{name="Midnight File",bpm=132,a=C(94,107,255),b=C(159,93,255),id=19001195698},
-{name="Glass Knight",bpm=144,a=C(113,255,240),b=C(71,168,255),id=103409297553965},
-{name="Velvet Check",bpm=138,a=C(255,105,190),b=C(166,117,255),id=137032467545645},
-{name="Static Castle",bpm=152,a=C(109,255,137),b=C(36,218,207),id=85475479935047},
-{name="Solar Pin",bpm=146,a=C(255,213,93),b=C(255,120,88),id=134434412138800},
-{name="Polar Bishop",bpm=134,a=C(139,185,255),b=C(183,248,255),id=121413151944951},
-{name="Queen Circuit",bpm=156,a=C(248,94,255),b=C(119,92,255),id=120962163447269},
-{name="Rift Opening",bpm=150,a=C(255,86,86),b=C(217,129,255),id=102891154980816},
-{name="Lunar Fork",bpm=140,a=C(164,255,237),b=C(123,130,255),id=127197456574619},
-{name="Amber Endgame",bpm=130,a=C(255,184,76),b=C(255,107,155),id=89709192954796},
-{name="Hyper Tempo",bpm=162,a=C(215,255,77),b=C(56,226,255),id=98322675121824},
-{name="Ghost Pawn",bpm=136,a=C(186,155,255),b=C(93,116,233),id=108543067226034},
-{name="Prism Mate",bpm=148,a=C(255,119,212),b=C(102,245,255),id=91204348634905},
-{name="Final Rank",bpm=158,a=C(197,255,88),b=C(255,77,143),id=118881497856418}
+{name=&quot;Vesper Original&quot;,bpm=140,a=C(192,249,72),b=C(155,99,255),id=100858281238339},
+{name=&quot;Neon Gambit&quot;,bpm=142,a=C(99,230,255),b=C(185,90,255),id=108607548201778},
+{name=&quot;Obsidian Drive&quot;,bpm=136,a=C(164,122,255),b=C(243,65,134),id=112746729340786},
+{name=&quot;Silver Rook&quot;,bpm=148,a=C(184,233,255),b=C(91,143,255),id=115696299217258},
+{name=&quot;Crimson Tempo&quot;,bpm=154,a=C(255,71,117),b=C(255,154,85),id=103878150620237},
+{name=&quot;Midnight File&quot;,bpm=132,a=C(94,107,255),b=C(159,93,255),id=19001195698},
+{name=&quot;Glass Knight&quot;,bpm=144,a=C(113,255,240),b=C(71,168,255),id=103409297553965},
+{name=&quot;Velvet Check&quot;,bpm=138,a=C(255,105,190),b=C(166,117,255),id=137032467545645},
+{name=&quot;Static Castle&quot;,bpm=152,a=C(109,255,137),b=C(36,218,207),id=85475479935047},
+{name=&quot;Solar Pin&quot;,bpm=146,a=C(255,213,93),b=C(255,120,88),id=134434412138800},
+{name=&quot;Polar Bishop&quot;,bpm=134,a=C(139,185,255),b=C(183,248,255),id=121413151944951},
+{name=&quot;Queen Circuit&quot;,bpm=156,a=C(248,94,255),b=C(119,92,255),id=120962163447269},
+{name=&quot;Rift Opening&quot;,bpm=150,a=C(255,86,86),b=C(217,129,255),id=102891154980816},
+{name=&quot;Lunar Fork&quot;,bpm=140,a=C(164,255,237),b=C(123,130,255),id=127197456574619},
+{name=&quot;Amber Endgame&quot;,bpm=130,a=C(255,184,76),b=C(255,107,155),id=89709192954796},
+{name=&quot;Hyper Tempo&quot;,bpm=162,a=C(215,255,77),b=C(56,226,255),id=98322675121824},
+{name=&quot;Ghost Pawn&quot;,bpm=136,a=C(186,155,255),b=C(93,116,233),id=108543067226034},
+{name=&quot;Prism Mate&quot;,bpm=148,a=C(255,119,212),b=C(102,245,255),id=91204348634905},
+{name=&quot;Final Rank&quot;,bpm=158,a=C(197,255,88),b=C(255,77,143),id=118881497856418}
 }
 
 local activeTrack=1
@@ -1145,9 +939,9 @@ local function trackBpm() return tracks[activeTrack].bpm end
 local refreshTrackLabels,moveSoundEffect
 
 local palettes={{C(161,204,220),C(40,61,112)},{C(211,183,224),C(81,51,102)},{C(174,210,174),C(40,82,66)}}
-local pieceNames={"Pawn","Knight","Bishop","Rook","Queen","King"}
+local pieceNames={&quot;Pawn&quot;,&quot;Knight&quot;,&quot;Bishop&quot;,&quot;Rook&quot;,&quot;Queen&quot;,&quot;King&quot;}
 local b=start(); local side=1; local rights={[-10]=true,[-20]=true,[1]=true,[8]=true,[57]=true,[64]=true}; local ep=nil
-local selected,last=nil,nil; local history={}; local flip=false; local mode="home"; local level=2; local busy=false
+local selected,last=nil,nil; local history={}; local flip=false; local mode=&quot;home&quot;; local level=2; local busy=false
 local onlineColor=0; local clocks={240,240}; local searching=false; local modal=nil; local musicOn=false; local gameFinished=false
 local function newRights() return {[-10]=true,[-20]=true,[1]=true,[8]=true,[57]=true,[64]=true} end
 local function notation(i) local x,y=xy(i); return string.char(96+x)..y end
@@ -1167,7 +961,7 @@ for n=1,5 do
  local diameter=34+n*34
  local ring=box(vortex,UDim2.fromOffset(diameter,diameter),UDim2.fromOffset((210-diameter)/2,(210-diameter)/2),ink,4)
  ring.BackgroundTransparency=1; corner(ring,110)
- local outline=Instance.new("UIStroke"); outline.Color=n%2==0 and tracks[activeTrack].a or tracks[activeTrack].b
+ local outline=Instance.new(&quot;UIStroke&quot;); outline.Color=n%2==0 and tracks[activeTrack].a or tracks[activeTrack].b
  outline.Thickness=n==1 and 2.2 or 1.35; outline.Transparency=.70+n*.035; outline.Parent=ring
  vortexRings[n]=ring
 end
@@ -1183,7 +977,7 @@ end
 local function updateVortex()
  local t=tracks[activeTrack]; if not t then return end
  for n,ring in ipairs(vortexRings) do
-  local outline=ring:FindFirstChildOfClass("UIStroke")
+  local outline=ring:FindFirstChildOfClass(&quot;UIStroke&quot;)
   if outline then outline.Color=n%2==0 and t.a or t.b end
  end
  vortexCore.BackgroundColor3=t.a
@@ -1205,8 +999,8 @@ local function paint()
   local f,r=xy(i); tile.BackgroundColor3=palette[(f+r)%2==0 and 2 or 1]
   if last and (last.a==i or last.z==i) then tile.BackgroundColor3=tile.BackgroundColor3:Lerp(lime,.42) end
   if selected==i then tile.BackgroundColor3=tile.BackgroundColor3:Lerp(lime,.65) end
-  local mark=tile:FindFirstChild("Legal")
-  if not mark then mark=box(tile,UDim2.fromOffset(14,14),UDim2.fromOffset(29,29),lime,6); mark.Name="Legal"; corner(mark,9) end
+  local mark=tile:FindFirstChild(&quot;Legal&quot;)
+  if not mark then mark=box(tile,UDim2.fromOffset(14,14),UDim2.fromOffset(29,29),lime,6); mark.Name=&quot;Legal&quot;; corner(mark,9) end
   mark.Visible=legalSquares[i] or false; mark.BackgroundTransparency=b[i]~=0 and .65 or .15
   mark.Size=UDim2.fromOffset(b[i]~=0 and 64 or 14,b[i]~=0 and 64 or 14)
   mark.Position=UDim2.fromOffset(b[i]~=0 and 4 or 29,b[i]~=0 and 4 or 29)
@@ -1219,11 +1013,11 @@ local function paint()
  -- Edge coordinates are kept above the pieces.
  for n=1,8 do
   local bottom=tiles[idx(n,1)]; local left=tiles[idx(1,n)]
-  if not bottom:FindFirstChild("File") then
-   local l=txt(bottom,string.char(96+n),57,54,13,17,11,C(231,237,246),8); l.Name="File"
+  if not bottom:FindFirstChild(&quot;File&quot;) then
+   local l=txt(bottom,string.char(96+n),57,54,13,17,11,C(231,237,246),8); l.Name=&quot;File&quot;
   end
-  if not left:FindFirstChild("Rank") then
-   local l=txt(left,tostring(n),3,1,14,16,11,C(231,237,246),8); l.Name="Rank"
+  if not left:FindFirstChild(&quot;Rank&quot;) then
+   local l=txt(left,tostring(n),3,1,14,16,11,C(231,237,246),8); l.Name=&quot;Rank&quot;
   end
  end
 end
@@ -1232,21 +1026,21 @@ local function popup(name,subtitle)
  closeModal()
  local shade=box(stage,UDim2.fromScale(1,1),UDim2.new(),ink,20); shade.BackgroundTransparency=1; modal=shade
  local p=box(shade,UDim2.fromOffset(900,630),UDim2.fromOffset(100,68),panel,21); corner(p,24); stroke(p,C(170,145,255),.38)
- p:SetAttribute("Popup",true)
+ p:SetAttribute(&quot;Popup&quot;,true)
  gradient(p,C(34,25,62),C(12,17,34),28)
  local topGlow=box(p,UDim2.new(1,-48,0,3),UDim2.fromOffset(24,0),lime,22); corner(topGlow,3)
  txt(p,name,28,18,720,48,32,lime,22,Enum.Font.GothamBlack)
- txt(p,subtitle or "",30,67,730,27,15,muted,22)
- local scale=Instance.new("UIScale"); scale.Scale=.94; scale.Parent=p
- button(p,"×",830,21,44,43,closeModal,C(57,49,82),24)
+ txt(p,subtitle or &quot;&quot;,30,67,730,27,15,muted,22)
+ local scale=Instance.new(&quot;UIScale&quot;); scale.Scale=.94; scale.Parent=p
+ button(p,&quot;×&quot;,830,21,44,43,closeModal,C(57,49,82),24)
  anim(shade,.22,{BackgroundTransparency=.3})
  anim(p,.28,{Position=UDim2.fromOffset(100,45)})
  anim(scale,.28,{Scale=1})
  return p
 end
 local function card(p,title,sub,x,y,w,h,col,fn,icon)
- local z=p:GetAttribute("Popup") and 23 or 4
- local c=button(p,"",x,y,w,h,fn,col,z); corner(c,17); c.ClipsDescendants=true
+ local z=p:GetAttribute(&quot;Popup&quot;) and 23 or 4
+ local c=button(p,&quot;&quot;,x,y,w,h,fn,col,z); corner(c,17); c.ClipsDescendants=true
  gradient(c,col:Lerp(C(25,20,48),.12),col:Lerp(ink,.62),24)
  stroke(c,col:Lerp(white,.28),.42)
  local accent=box(c,UDim2.fromOffset(4,h-24),UDim2.fromOffset(0,12),col:Lerp(white,.28),z+1); corner(accent,3)
@@ -1299,7 +1093,7 @@ end
 local function addRing(parent,x,y,diam,col,duration)
  local ring=box(parent,UDim2.fromOffset(28,28),UDim2.fromOffset(x-14,y-14),col,34)
  ring.BackgroundTransparency=1; corner(ring,100)
- local line=Instance.new("UIStroke",ring); line.Color=col; line.Thickness=4
+ local line=Instance.new(&quot;UIStroke&quot;,ring); line.Color=col; line.Thickness=4
  anim(ring,duration,{Size=UDim2.fromOffset(diam,diam),Position=UDim2.fromOffset(x-diam/2,y-diam/2)})
  anim(line,duration,{Transparency=1,Thickness=1})
 end
@@ -1330,7 +1124,7 @@ local function editFilm(title,subtitle,col,square,ending,clip)
  headline.TextTransparency=1; headline.Position=UDim2.fromOffset(810,112)
  anim(headline,.18,{TextTransparency=0,Position=UDim2.fromOffset(797,112)})
  txt(layer,subtitle,798,193,288,54,15,col,34,Enum.Font.GothamBold)
- local mark=txt(layer,ending and "VESPER  /  FINAL" or "VESPER  /  HIGHLIGHT",797,250,290,32,13,muted,34)
+ local mark=txt(layer,ending and &quot;VESPER  /  FINAL&quot; or &quot;VESPER  /  HIGHLIGHT&quot;,797,250,290,32,13,muted,34)
  if square then
   local x,y=pos(square); x=192+x+36; y=70+y+36
   local flash=box(layer,UDim2.fromOffset(72,72),UDim2.fromOffset(x-36,y-36),col,33)
@@ -1402,26 +1196,26 @@ local function cinemaMove(before,m,p,after,nextSide,nextR,nextE)
   end
  end
  local title,sub,col,points
- if accepted then title="SACRIFICE"; sub="The offer is accepted"; col=pink; points=18
- elseif math.abs(p)==1 and math.abs(after[m.z])~=1 then title="PROMOTION"; sub="A new piece enters"; col=violet; points=15
- elseif knightFork(after,m.z,p) then title="FORK"; sub="Two targets under attack"; col=violet; points=10
- elseif check(after,nextSide) then title="CHECK"; sub="The king is under attack"; col=lime; points=6
- elseif sacrifice then title="SACRIFICE OFFER"; sub="A piece is left en prise"; col=pink; points=5
- elseif captured then title="CAPTURE"; sub="Piece taken"; col=cyan; points=math.max(2,math.floor((worth[math.abs(before[m.z])] or 100)/70))
- elseif m.rook then title="CASTLE"; sub="King safety"; col=cyan; points=3
+ if accepted then title=&quot;SACRIFICE&quot;; sub=&quot;The offer is accepted&quot;; col=pink; points=18
+ elseif math.abs(p)==1 and math.abs(after[m.z])~=1 then title=&quot;PROMOTION&quot;; sub=&quot;A new piece enters&quot;; col=violet; points=15
+ elseif knightFork(after,m.z,p) then title=&quot;FORK&quot;; sub=&quot;Two targets under attack&quot;; col=violet; points=10
+ elseif check(after,nextSide) then title=&quot;CHECK&quot;; sub=&quot;The king is under attack&quot;; col=lime; points=6
+ elseif sacrifice then title=&quot;SACRIFICE OFFER&quot;; sub=&quot;A piece is left en prise&quot;; col=pink; points=5
+ elseif captured then title=&quot;CAPTURE&quot;; sub=&quot;Piece taken&quot;; col=cyan; points=math.max(2,math.floor((worth[math.abs(before[m.z])] or 100)/70))
+ elseif m.rook then title=&quot;CASTLE&quot;; sub=&quot;King safety&quot;; col=cyan; points=3
  end
  if not title then return nil end
  gain(acceptedSide or s,points)
  if captured and not accepted then gain(-s,-3) end
  local clip={title=title,sub=sub,col=col,m={a=m.a,z=m.z},p=p,side=s,board=before}
  table.insert(highlights,1,clip); if #highlights&gt;8 then table.remove(highlights) end
- if title~="CAPTURE" and title~="CASTLE" or editStyle==2 then editFilm(title,sub,col,m.z,false) end
+ if title~=&quot;CAPTURE&quot; and title~=&quot;CASTLE&quot; or editStyle==2 then editFilm(title,sub,col,m.z,false) end
  return title
 end
 local function cinemaFinish(winner,callback)
  local col=winner==1 and lime or winner==-1 and pink or cyan
- local title=winner==1 and "WHITE WINS" or winner==-1 and "BLACK WINS" or "DRAW"
- local sub=winner==0 and "Match drawn" or "Final move"
+ local title=winner==1 and &quot;WHITE WINS&quot; or winner==-1 and &quot;BLACK WINS&quot; or &quot;DRAW&quot;
+ local sub=winner==0 and &quot;Match drawn&quot; or &quot;Final move&quot;
  editFilm(title,sub,col,last and last.z or nil,true)
  local generation=filmGeneration
  task.delay(editStyle==0 and .05 or 2.35,function()
@@ -1430,33 +1224,33 @@ local function cinemaFinish(winner,callback)
 end
 local showAura
 showAura=function()
- local p=popup("HIGHLIGHT REEL","Select a tactical move to replay its animation")
- txt(p,"Your latest eight tactical moments",30,105,820,50,19,cyan,23)
- if #highlights==0 then txt(p,"Play a tactical move to add a highlight.",30,170,780,50,18,muted,23) end
+ local p=popup(&quot;HIGHLIGHT REEL&quot;,&quot;Select a tactical move to replay its animation&quot;)
+ txt(p,&quot;Your latest eight tactical moments&quot;,30,105,820,50,19,cyan,23)
+ if #highlights==0 then txt(p,&quot;Play a tactical move to add a highlight.&quot;,30,170,780,50,18,muted,23) end
  for n,clip in ipairs(highlights) do
   local x=30+((n-1)%2)*420; local y=165+math.floor((n-1)/2)*74
-  button(p,clip.title.."  /  "..notation(clip.m.a).."–"..notation(clip.m.z),x,y,400,55,function()
-   closeModal(); editFilm(clip.title,"Replay  /  "..clip.sub,clip.col,clip.m.z,false,clip)
+  button(p,clip.title..&quot;  /  &quot;..notation(clip.m.a)..&quot;–&quot;..notation(clip.m.z),x,y,400,55,function()
+   closeModal(); editFilm(clip.title,&quot;Replay  /  &quot;..clip.sub,clip.col,clip.m.z,false,clip)
   end,panel,23)
  end
 end
 
 local function reset(kind)
  cinemaReset()
- if remote and (searching or mode=="online") then remote:FireServer("leave") end
- searching=false; closeModal(); mode=kind or "home"; b=start(); side=1; rights=newRights(); ep=nil
+ if remote and (searching or mode==&quot;online&quot;) then remote:FireServer(&quot;leave&quot;) end
+ searching=false; closeModal(); mode=kind or &quot;home&quot;; b=start(); side=1; rights=newRights(); ep=nil
  selected=nil; last=nil; history={}; flip=false; busy=false; gameFinished=false; clocks={240,240}
  render()
 end
-local function clock(t) return string.format("%d:%02d",math.floor(math.max(0,t)/60),math.floor(math.max(0,t)%60)) end
+local function clock(t) return string.format(&quot;%d:%02d&quot;,math.floor(math.max(0,t)/60),math.floor(math.max(0,t)%60)) end
 local function playMove(m)
  if busy then return end
- if mode=="online" then if remote then remote:FireServer("move",m.a,m.z,m.promo or 5) end; return end
+ if mode==&quot;online&quot; then if remote then remote:FireServer(&quot;move&quot;,m.a,m.z,m.promo or 5) end; return end
  local before=b; local p=b[m.a]; local capture=b[m.z]~=0 or m.ep
  table.insert(history,{b=copy(b),side=side,rights=rights,ep=ep,move=m})
  b=apply(b,m); rights=nextRights(rights,m,p); ep=m.double and (m.a+m.z)/2 or nil; last=m; selected=nil; side=-side
  local tactical=cinemaMove(before,m,p,b,side,rights,ep)
- if mode=="home" then mode="bot" end
+ if mode==&quot;home&quot; then mode=&quot;bot&quot; end
 
  render(); if animateMove then animateMove(m,p,capture) end
 end
@@ -1478,7 +1272,7 @@ animateMove=function(m,p,capture)
   carrier:Destroy(); if target and target.Parent then target.Visible=true end
   if capture or check(b,side) then
    local ring=box(stage,UDim2.fromOffset(32,32),UDim2.fromOffset(212+zx,90+zy),lime,11)
-   ring.BackgroundTransparency=1; corner(ring,100); local s=Instance.new("UIStroke",ring); s.Color=capture and burst or lime; s.Thickness=4
+   ring.BackgroundTransparency=1; corner(ring,100); local s=Instance.new(&quot;UIStroke&quot;,ring); s.Color=capture and burst or lime; s.Thickness=4
    anim(ring,.42,{Size=UDim2.fromOffset(130,130),Position=UDim2.fromOffset(163+zx,41+zy)}); anim(s,.42,{Transparency=1})
    task.delay(.45,function() ring:Destroy() end)
   end
@@ -1489,25 +1283,25 @@ local function result()
  if #moves&gt;0 then return false end
  if gameFinished then return true end
  gameFinished=true
- if mode=="bot" and #history&gt;=8 then
+ if mode==&quot;bot&quot; and #history&gt;=8 then
   local moves={}; for _,h in ipairs(history) do moves[#moves+1]={h.move.a,h.move.z,h.move.promo or 5} end
-  task.spawn(function() request("finishBot",moves) end)
+  task.spawn(function() request(&quot;finishBot&quot;,moves) end)
  end
  local mate=check(b,side)
  cinemaFinish(mate and -side or 0,function()
-  local p=popup(mate and "CHECKMATE" or "STALEMATE","Match complete")
-  txt(p,mate and (side==1 and "Black wins" or "White wins") or "Draw",30,120,800,60,34,white,23)
-  button(p,"New game",30,225,260,58,function() reset("home") end,C(65,98,44),23)
-  button(p,"Review board",310,225,260,58,closeModal,panel,23)
+  local p=popup(mate and &quot;CHECKMATE&quot; or &quot;STALEMATE&quot;,&quot;Match complete&quot;)
+  txt(p,mate and (side==1 and &quot;Black wins&quot; or &quot;White wins&quot;) or &quot;Draw&quot;,30,120,800,60,34,white,23)
+  button(p,&quot;New game&quot;,30,225,260,58,function() reset(&quot;home&quot;) end,C(65,98,44),23)
+  button(p,&quot;Review board&quot;,310,225,260,58,closeModal,panel,23)
  end)
  return true
 end
 local function afterMove()
  if result() then return end
- if mode=="bot" and side==-1 then
+ if mode==&quot;bot&quot; and side==-1 then
   busy=true
   task.delay(.24,function()
-   if mode~="bot" or side~=-1 then busy=false; return end
+   if mode~=&quot;bot&quot; or side~=-1 then busy=false; return end
    aiLevel=level
    local m=choose(b,-1,rights,ep); busy=false
    if m then playMove(m); result() end
@@ -1515,7 +1309,7 @@ local function afterMove()
  end
 end
 local function commit(m)
- if mode=="online" then playMove(m); return end
+ if mode==&quot;online&quot; then playMove(m); return end
  playMove(m); afterMove()
 end
 local function selectMove(a,z)
@@ -1523,7 +1317,7 @@ local function selectMove(a,z)
   if m.a==a and m.z==z then
    local _,rank=xy(z)
    if math.abs(b[a])==1 and (rank==1 or rank==8) then
-    local p=popup("PROMOTION","Choose a piece")
+    local p=popup(&quot;PROMOTION&quot;,&quot;Choose a piece&quot;)
     for n,k in ipairs({5,4,3,2}) do
      button(p,pieceNames[k],30+(n-1)*207,130,192,58,function() m.promo=k; closeModal(); commit(m) end,panel,23)
     end
@@ -1546,7 +1340,7 @@ local held,origin,old,drag
 local function clearDrag() if drag then drag:Destroy(); drag=nil end; held=nil; origin=nil; old=nil end
 UIS.InputBegan:Connect(function(input)
  if input.UserInputType~=Enum.UserInputType.MouseButton1 and input.UserInputType~=Enum.UserInputType.Touch then return end
- if modal or busy or gameFinished or searching or (mode=="online" and side~=onlineColor) then return end
+ if modal or busy or gameFinished or searching or (mode==&quot;online&quot; and side~=onlineColor) then return end
  local p=Vector2.new(input.Position.X,input.Position.Y); local i=squareAt(p); if not i then return end
  held=input; origin=p; old=selected
  if sign(b[i])==side then selected=i; render() end
@@ -1570,99 +1364,99 @@ UIS.InputEnded:Connect(function(input)
 end)
 local function begin(kind,difficulty,control)
  reset(kind); level=difficulty or 2; aiLevel=level
- if kind=="online" then
-  if not remote then local p=popup("ONLINE UNAVAILABLE","The match server is still starting."); button(p,"Close",30,125,200,55,closeModal,panel,23); return end
-  mode="search"; searching=true; remote:FireServer("queue",control)
-  local p=popup("FINDING A MATCH","Searching for a player near your rating")
-  button(p,"Cancel search",30,130,260,58,function() reset("home") end,panel,23)
+ if kind==&quot;online&quot; then
+  if not remote then local p=popup(&quot;ONLINE UNAVAILABLE&quot;,&quot;The match server is still starting.&quot;); button(p,&quot;Close&quot;,30,125,200,55,closeModal,panel,23); return end
+  mode=&quot;search&quot;; searching=true; remote:FireServer(&quot;queue&quot;,control)
+  local p=popup(&quot;FINDING A MATCH&quot;,&quot;Searching for a player near your rating&quot;)
+  button(p,&quot;Cancel search&quot;,30,130,260,58,function() reset(&quot;home&quot;) end,panel,23)
  end
 end
-local modePage="Ranked"
+local modePage=&quot;Ranked&quot;
 showModes=function()
- local p=popup("PLAY CHESS","Choose ranked matchmaking, a bot or a local board")
- for n,name in ipairs({"Ranked","Bots","Local"}) do
+ local p=popup(&quot;PLAY CHESS&quot;,&quot;Choose ranked matchmaking, a bot or a local board&quot;)
+ for n,name in ipairs({&quot;Ranked&quot;,&quot;Bots&quot;,&quot;Local&quot;}) do
   button(p,name,30+(n-1)*277,108,255,45,function() modePage=name; showModes() end,
    modePage==name and C(70,95,43) or panel,23)
  end
- if modePage=="Ranked" then
-  txt(p,"RATED MATCHMAKING  /  Elo is shared across time controls",30,164,800,38,18,cyan,23)
+ if modePage==&quot;Ranked&quot; then
+  txt(p,&quot;RATED MATCHMAKING  /  Elo is shared across time controls&quot;,30,164,800,38,18,cyan,23)
   for n,c in ipairs(controls) do
    local x=30+((n-1)%4)*208; local y=210+math.floor((n-1)/4)*91
-   button(p,c.id.."\n"..c.group,x,y,194,76,function() begin("online",nil,c.id) end,
+   button(p,c.id..&quot;\n&quot;..c.group,x,y,194,76,function() begin(&quot;online&quot;,nil,c.id) end,
     C(43+(n%3)*8,42,78+(n%4)*8),23)
   end
-  button(p,"Rank leaderboard",30,510,255,50,showRanks,panel,23)
- elseif modePage=="Bots" then
-  txt(p,"PRACTICE  /  Approximate target ratings",30,164,800,38,18,cyan,23)
+  button(p,&quot;Rank leaderboard&quot;,30,510,255,50,showRanks,panel,23)
+ elseif modePage==&quot;Bots&quot; then
+  txt(p,&quot;PRACTICE  /  Approximate target ratings&quot;,30,164,800,38,18,cyan,23)
   for n,elo in ipairs(botRatings) do
    local x=30+((n-1)%4)*208; local y=210+math.floor((n-1)/4)*100
-   button(p,elo.." Elo\n"..({"Starter","Novice","Club","Active","Expert","Master","Elite","Expert+ "})[n],
-    x,y,194,82,function() begin("bot",n) end,C(42+n*3,44,82+n*3),23)
+   button(p,elo..&quot; Elo\n&quot;..({&quot;Starter&quot;,&quot;Novice&quot;,&quot;Club&quot;,&quot;Active&quot;,&quot;Expert&quot;,&quot;Master&quot;,&quot;Elite&quot;,&quot;Expert+ &quot;})[n],
+    x,y,194,82,function() begin(&quot;bot&quot;,n) end,C(42+n*3,44,82+n*3),23)
   end
-  txt(p,"Practice games do not change ranked Elo.",30,435,760,45,17,muted,23)
+  txt(p,&quot;Practice games do not change ranked Elo.&quot;,30,435,760,45,17,muted,23)
  else
-  txt(p,"Two players share this board. Local games do not affect ranked Elo.",30,180,790,55,20,white,23)
-  button(p,"Start local game",30,250,265,60,function() begin("local") end,C(70,95,43),23)
+  txt(p,&quot;Two players share this board. Local games do not affect ranked Elo.&quot;,30,180,790,55,20,white,23)
+  button(p,&quot;Start local game&quot;,30,250,265,60,function() begin(&quot;local&quot;) end,C(70,95,43),23)
  end
 end
 
 showGuide=function()
- local p=popup("TRAINING ROOM","Learn moves and tactics on a live board")
- txt(p,"Select a piece and click a marked square, or drag the piece onto it.",30,112,805,54,22,white,23)
- card(p,"Knight fork","Attack the king and queen together",30,190,400,105,C(69,74,130),function()
-  reset("local"); b={}; for i=1,64 do b[i]=0 end
+ local p=popup(&quot;TRAINING ROOM&quot;,&quot;Learn moves and tactics on a live board&quot;)
+ txt(p,&quot;Select a piece and click a marked square, or drag the piece onto it.&quot;,30,112,805,54,22,white,23)
+ card(p,&quot;Knight fork&quot;,&quot;Attack the king and queen together&quot;,30,190,400,105,C(69,74,130),function()
+  reset(&quot;local&quot;); b={}; for i=1,64 do b[i]=0 end
   b[idx(7,1)]=6; b[idx(4,5)]=2; b[idx(5,8)]=-6; b[idx(1,8)]=-5; rights={}; render()
  end,2)
-  card(p,"Sacrifice","Play Qd7, then try ...Rxd7",450,190,400,105,C(123,53,100),function()
-   reset("local"); b={}; for i=1,64 do b[i]=0 end
+  card(p,&quot;Sacrifice&quot;,&quot;Play Qd7, then try ...Rxd7&quot;,450,190,400,105,C(123,53,100),function()
+   reset(&quot;local&quot;); b={}; for i=1,64 do b[i]=0 end
    b[idx(7,1)]=6; b[idx(4,1)]=5; b[idx(7,8)]=-6; b[idx(4,8)]=-4; rights={}; render()
   end,5)
-  card(p,"Final move","Find mate in one with Qg7",30,315,400,105,C(65,104,80),function()
-   reset("local"); b={}; for i=1,64 do b[i]=0 end
+  card(p,&quot;Final move&quot;,&quot;Find mate in one with Qg7&quot;,30,315,400,105,C(65,104,80),function()
+   reset(&quot;local&quot;); b={}; for i=1,64 do b[i]=0 end
    b[idx(6,6)]=6; b[idx(7,6)]=5; b[idx(8,8)]=-6; rights={}; render()
   end,5)
-  button(p,"Return to board",30,465,250,55,closeModal,panel,23)
+  button(p,&quot;Return to board&quot;,30,465,250,55,closeModal,panel,23)
 end
-local musicStatus="Ready"
+local musicStatus=&quot;Ready&quot;
 local musicLoadToken=0
 local function setMusic(on)
  local track=tracks[activeTrack]
  local id=track and tonumber(track.id) or 0
  if not on then
-  musicLoadToken+=1; musicOn=false; sound:Stop(); musicStatus="Paused"; return false
+  musicLoadToken+=1; musicOn=false; sound:Stop(); musicStatus=&quot;Paused&quot;; return false
  end
  if id&lt;=0 then
   musicOn=false; sound:Stop()
-  musicStatus="This track has no uploaded audio yet."
+  musicStatus=&quot;This track has no uploaded audio yet.&quot;
   return false
  end
  musicLoadToken+=1
  local token=musicLoadToken
- musicOn=true; musicStatus="Loading audio..."
+ musicOn=true; musicStatus=&quot;Loading audio...&quot;
  sound:Stop()
- sound.SoundId="rbxassetid://"..tostring(id)
+ sound.SoundId=&quot;rbxassetid://&quot;..tostring(id)
  sound.TimePosition=0
  task.spawn(function()
-  local ContentProvider=game:GetService("ContentProvider")
+  local ContentProvider=game:GetService(&quot;ContentProvider&quot;)
   local ok,err=pcall(function()
    ContentProvider:PreloadAsync({sound},function(_,status)
     if token~=musicLoadToken then return end
-    if status==Enum.AssetFetchStatus.Success then musicStatus="Audio ready"
-    else musicStatus="Audio could not be loaded. Check Roblox audio permissions." end
+    if status==Enum.AssetFetchStatus.Success then musicStatus=&quot;Audio ready&quot;
+    else musicStatus=&quot;Audio could not be loaded. Check Roblox audio permissions.&quot; end
    end)
   end)
   if token~=musicLoadToken then return end
-  if not ok then musicStatus="Audio loading failed. Check asset permissions." end
+  if not ok then musicStatus=&quot;Audio loading failed. Check asset permissions.&quot; end
   local started,playErr=pcall(function() sound:Play() end)
-  if not started then musicOn=false; musicStatus="Playback error: "..tostring(playErr); return end
+  if not started then musicOn=false; musicStatus=&quot;Playback error: &quot;..tostring(playErr); return end
   local deadline=os.clock()+8
   while token==musicLoadToken and os.clock()&lt;deadline and not sound.IsLoaded do task.wait(.15) end
   if token~=musicLoadToken then return end
   if sound.IsLoaded and sound.TimeLength&gt;0 then
-   musicStatus="Now playing: "..track.name
+   musicStatus=&quot;Now playing: &quot;..track.name
   else
    musicOn=false; sound:Stop()
-   musicStatus="Audio unavailable. The asset may be private or not permitted for this experience."
+   musicStatus=&quot;Audio unavailable. The asset may be private or not permitted for this experience.&quot;
   end
  end)
  return true
@@ -1671,10 +1465,10 @@ local function selectTrack(n,save)
  if not tracks[n] then return end
  activeTrack=n
  if refreshTrackLabels then refreshTrackLabels() end
- sound:Stop(); sound.SoundId=""
- if tracks[n].id&gt;0 then sound.SoundId="rbxassetid://"..tracks[n].id end
+ sound:Stop(); sound.SoundId=&quot;&quot;
+ if tracks[n].id&gt;0 then sound.SoundId=&quot;rbxassetid://&quot;..tracks[n].id end
  setMusic(true)
- if save then task.spawn(function() request("track",n) end) end
+ if save then task.spawn(function() request(&quot;track&quot;,n) end) end
 end
 local function disc(p,x,y,col,secondary,seed)
  local d=box(p,UDim2.fromOffset(145,145),UDim2.fromOffset(x,y),ink,23); corner(d,72); stroke(d,col,.1)
@@ -1691,35 +1485,35 @@ local function disc(p,x,y,col,secondary,seed)
 end
 local musicPage=1
 local function musicMenu()
- local p=popup("PHONK PLAYER","Original Vesper tracks / visual effects follow the selected track")
+ local p=popup(&quot;PHONK PLAYER&quot;,&quot;Original Vesper tracks / visual effects follow the selected track&quot;)
  local t=tracks[activeTrack]
  disc(p,32,110,t.a,t.b,activeTrack)
  txt(p,t.name,195,110,460,43,27,white,23,Enum.Font.GothamBlack)
- txt(p,t.bpm.." BPM  /  "..(t.id&gt;0 and "Audio linked" or "Audio awaiting upload"),195,153,490,35,16,muted,23)
+ txt(p,t.bpm..&quot; BPM  /  &quot;..(t.id&gt;0 and &quot;Audio linked&quot; or &quot;Audio awaiting upload&quot;),195,153,490,35,16,muted,23)
  local playbackStatus=txt(p,musicStatus,195,246,620,22,13,musicOn and lime or muted,23)
  local function refreshPlaybackStatus() if playbackStatus and playbackStatus.Parent then playbackStatus.Text=musicStatus; playbackStatus.TextColor3=musicOn and lime or muted end end
  task.spawn(function() for _=1,30 do task.wait(.2); if not playbackStatus.Parent then return end; refreshPlaybackStatus() end end)
- button(p,musicOn and "Pause" or "▶  Play Phonk",195,199,160,48,function()
+ button(p,musicOn and &quot;Pause&quot; or &quot;▶  Play Phonk&quot;,195,199,160,48,function()
   if musicOn then setMusic(false); musicMenu()
   elseif (tracks[activeTrack].id or 0)&gt;0 then setMusic(true); musicMenu()
-  else musicStatus="This track has no uploaded audio yet. Select Vesper Original to listen."; musicMenu() end
+  else musicStatus=&quot;This track has no uploaded audio yet. Select Vesper Original to listen.&quot;; musicMenu() end
  end,panel,23)
- button(p,profile.favorites[tostring(activeTrack)] and "★ Favorited" or "☆ Favorite +15",330,199,190,48,function()
-  if request("favorite",activeTrack) then musicMenu() end
+ button(p,profile.favorites[tostring(activeTrack)] and &quot;★ Favorited&quot; or &quot;☆ Favorite +15&quot;,330,199,190,48,function()
+  if request(&quot;favorite&quot;,activeTrack) then musicMenu() end
  end,panel,23)
- txt(p,"PLAYLIST  /  "..musicPage.." OF 4",30,266,500,32,18,cyan,23)
+ txt(p,&quot;PLAYLIST  /  &quot;..musicPage..&quot; OF 4&quot;,30,266,500,32,18,cyan,23)
  for j=1,5 do
   local n=(musicPage-1)*5+j; local track=tracks[n]
   if track then
-   local label=(n==activeTrack and "▶  " or "")..(profile.favorites[tostring(n)] and "★  " or "")..track.name.."  /  "..track.bpm
+   local label=(n==activeTrack and &quot;▶  &quot; or &quot;&quot;)..(profile.favorites[tostring(n)] and &quot;★  &quot; or &quot;&quot;)..track.name..&quot;  /  &quot;..track.bpm
    local c=button(p,label,30+(j-1)%2*420,304+math.floor((j-1)/2)*67,405,55,function()
     selectTrack(n,true); musicMenu()
    end,C(33,31,57),23)
    local stripe=box(c,UDim2.fromOffset(5,37),UDim2.fromOffset(7,9),track.a,24); corner(stripe,3)
   end
  end
- button(p,"‹ Previous",30,525,180,46,function() musicPage=math.max(1,musicPage-1); musicMenu() end,panel,23)
- button(p,"Next ›",220,525,180,46,function() musicPage=math.min(4,musicPage+1); musicMenu() end,panel,23)
+ button(p,&quot;‹ Previous&quot;,30,525,180,46,function() musicPage=math.max(1,musicPage-1); musicMenu() end,panel,23)
+ button(p,&quot;Next ›&quot;,220,525,180,46,function() musicPage=math.min(4,musicPage+1); musicMenu() end,panel,23)
 end
 moveSoundEffect=function(square)
  if editStyle==0 then return end
@@ -1742,29 +1536,29 @@ moveSoundEffect=function(square)
 end
 
 local function settingsMenu()
- local p=popup("BOARD SETTINGS","Change the appearance of your board")
+ local p=popup(&quot;BOARD SETTINGS&quot;,&quot;Change the appearance of your board&quot;)
  local saveLabel=txt(p,lastSaveStatus,30,535,820,30,14,muted,23,Enum.Font.GothamMedium)
- for n,name in ipairs({"Glacier","Amethyst","Jade"}) do
-  card(p,name,"Board palette",30+(n-1)*277,120,255,94,palettes[n][2],function()
-   if table.find(profile.owned,n) and request("equip",n) then render(); settingsMenu() else showShop() end
+ for n,name in ipairs({&quot;Glacier&quot;,&quot;Amethyst&quot;,&quot;Jade&quot;}) do
+  card(p,name,&quot;Board palette&quot;,30+(n-1)*277,120,255,94,palettes[n][2],function()
+   if table.find(profile.owned,n) and request(&quot;equip&quot;,n) then render(); settingsMenu() else showShop() end
   end)
  end
- button(p,"Rotate board",30,260,240,55,function() flip=not flip; closeModal(); render() end,panel,23)
- button(p,"Music player",290,260,240,55,musicMenu,panel,23)
- txt(p,"CINEMATIC EFFECTS",30,350,700,35,18,cyan,23)
- for n,name in ipairs({"Off","Subtle","Cinematic"}) do
-  button(p,name..(editStyle==n-1 and " ✓" or ""),30+(n-1)*277,395,255,50,function()
-   editStyle=n-1; task.spawn(function() request("cinema",editStyle) end); settingsMenu()
+ button(p,&quot;Rotate board&quot;,30,260,240,55,function() flip=not flip; closeModal(); render() end,panel,23)
+ button(p,&quot;Music player&quot;,290,260,240,55,musicMenu,panel,23)
+ txt(p,&quot;CINEMATIC EFFECTS&quot;,30,350,700,35,18,cyan,23)
+ for n,name in ipairs({&quot;Off&quot;,&quot;Subtle&quot;,&quot;Cinematic&quot;}) do
+  button(p,name..(editStyle==n-1 and &quot; ✓&quot; or &quot;&quot;),30+(n-1)*277,395,255,50,function()
+   editStyle=n-1; task.spawn(function() request(&quot;cinema&quot;,editStyle) end); settingsMenu()
   end,panel,23)
  end
 end
 if saveStatusRemote then
  saveStatusRemote.OnClientEvent:Connect(function(state)
-  lastSaveStatus="Autosave: "..tostring(state)
+  lastSaveStatus=&quot;Autosave: &quot;..tostring(state)
   local current=modal
   if current then
    for _,obj in ipairs(current:GetDescendants()) do
-    if obj:IsA("TextLabel") and obj.Text:find("Autosave:",1,true) then obj.Text=lastSaveStatus end
+    if obj:IsA(&quot;TextLabel&quot;) and obj.Text:find(&quot;Autosave:&quot;,1,true) then obj.Text=lastSaveStatus end
    end
 
   if vortexRings then
@@ -1772,7 +1566,7 @@ if saveStatusRemote then
    local auraPower=math.clamp(math.abs(evaluatedScore or 0)/900,0,1)
    for n,ring in ipairs(vortexRings) do
     ring.Rotation=(n%2==0 and -1 or 1)*clockNow*(7+n*2.2)
-    local outline=ring:FindFirstChildOfClass("UIStroke")
+    local outline=ring:FindFirstChildOfClass(&quot;UIStroke&quot;)
     if outline then outline.Transparency=math.clamp(.76+n*.025-math.max(0,beat)*.09-auraPower*.12,.25,.95) end
    end
    for n,spoke in ipairs(vortexSpokes) do
@@ -1786,93 +1580,93 @@ if saveStatusRemote then
   end
  end)
 end
-local itemNames={"Glacier board","Amethyst board","Jade board","Electric trail","Rose trail","Lime trail",
- "Pulse burst","Bloom burst","Flash burst","Classic entrance","Prism entrance","Orbit entrance"}
-local itemValues={{"board",1},{"board",2},{"board",3},{"trail",1},{"trail",2},{"trail",3},
- {"burst",1},{"burst",2},{"burst",3},{"entrance",1},{"entrance",2},{"entrance",3}}
+local itemNames={&quot;Glacier board&quot;,&quot;Amethyst board&quot;,&quot;Jade board&quot;,&quot;Electric trail&quot;,&quot;Rose trail&quot;,&quot;Lime trail&quot;,
+ &quot;Pulse burst&quot;,&quot;Bloom burst&quot;,&quot;Flash burst&quot;,&quot;Classic entrance&quot;,&quot;Prism entrance&quot;,&quot;Orbit entrance&quot;}
+local itemValues={{&quot;board&quot;,1},{&quot;board&quot;,2},{&quot;board&quot;,3},{&quot;trail&quot;,1},{&quot;trail&quot;,2},{&quot;trail&quot;,3},
+ {&quot;burst&quot;,1},{&quot;burst&quot;,2},{&quot;burst&quot;,3},{&quot;entrance&quot;,1},{&quot;entrance&quot;,2},{&quot;entrance&quot;,3}}
 local function owned(id) return table.find(profile.owned,id)~=nil end
 local function equipped(id) local v=itemValues[id]; return profile[v[1]]==v[2] end
 local function itemColor(n)
  return ({C(54,92,124),C(98,55,133),C(47,111,84),C(53,91,150),C(137,55,100),C(90,113,44)})[(n-1)%6+1]
 end
 local function revealUnlocked(n)
- local p=popup("NEW STYLE UNLOCKED","The selected cosmetic has been added to your collection")
+ local p=popup(&quot;NEW STYLE UNLOCKED&quot;,&quot;The selected cosmetic has been added to your collection&quot;)
  local col=itemColor(n)
  for i=1,3 do
   local diameter=48+i*42
   local ring=box(p,UDim2.fromOffset(18,18),UDim2.fromOffset(441,245),col,22)
   ring.BackgroundTransparency=1; corner(ring,100)
-  local line=Instance.new("UIStroke",ring); line.Color=col; line.Thickness=2.5; line.Transparency=.18+i*.12
+  local line=Instance.new(&quot;UIStroke&quot;,ring); line.Color=col; line.Thickness=2.5; line.Transparency=.18+i*.12
   anim(ring,.42+i*.08,{Size=UDim2.fromOffset(diameter,diameter),Position=UDim2.fromOffset(450-diameter/2,254-diameter/2)})
   anim(line,.55,{Transparency=1,Thickness=.7})
  end
- card(p,itemNames[n],"✓  ADDED TO YOUR COLLECTION",225,190,450,132,col,function() showInventory() end)
- button(p,"CONTINUE",345,390,210,52,function() showShop() end,C(72,48,112),23)
+ card(p,itemNames[n],&quot;✓  ADDED TO YOUR COLLECTION&quot;,225,190,450,132,col,function() showInventory() end)
+ button(p,&quot;CONTINUE&quot;,345,390,210,52,function() showShop() end,C(72,48,112),23)
 end
 showInventory=function()
- local p=popup("YOUR COLLECTION","Your unlocked styles — select any item to equip it")
+ local p=popup(&quot;YOUR COLLECTION&quot;,&quot;Your unlocked styles — select any item to equip it&quot;)
  local count=0
  for n,name in ipairs(itemNames) do if owned(n) then
   count+=1
   local x=30+((count-1)%3)*285; local y=120+math.floor((count-1)/3)*96
-  local status=equipped(n) and "✓  EQUIPPED  ·  ACTIVE" or "OWNED  ·  CLICK TO EQUIP"
+  local status=equipped(n) and &quot;✓  EQUIPPED  ·  ACTIVE&quot; or &quot;OWNED  ·  CLICK TO EQUIP&quot;
   card(p,name,status,x,y,255,82,itemColor(n),function()
-   if not equipped(n) and request("equip",n) then
+   if not equipped(n) and request(&quot;equip&quot;,n) then
     render(); showInventory()
    end
   end)
  end end
- txt(p,string.format("%02d  /  %02d ITEMS UNLOCKED",count,#itemNames),30,535,440,30,15,cyan,23,Enum.Font.GothamBlack)
- button(p,"OPEN STYLE SHOP",590,528,265,52,showShop,C(72,48,112),23)
+ txt(p,string.format(&quot;%02d  /  %02d ITEMS UNLOCKED&quot;,count,#itemNames),30,535,440,30,15,cyan,23,Enum.Font.GothamBlack)
+ button(p,&quot;OPEN STYLE SHOP&quot;,590,528,265,52,showShop,C(72,48,112),23)
 end
 local function promptDeveloperProduct(productId)
- if type(productId)~="number" or productId&lt;=0 then
-  warn("Vesper Market: invalid developer product ID",productId)
+ if type(productId)~=&quot;number&quot; or productId&lt;=0 then
+  warn(&quot;Vesper Market: invalid developer product ID&quot;,productId)
   return
  end
  local ok,err=pcall(function()
-  game:GetService("MarketplaceService"):PromptProductPurchase(player,productId)
+  game:GetService(&quot;MarketplaceService&quot;):PromptProductPurchase(player,productId)
  end)
- if not ok then warn("Vesper Market: could not open Roblox purchase prompt:",err) end
+ if not ok then warn(&quot;Vesper Market: could not open Roblox purchase prompt:&quot;,err) end
 end
 local function showSupport()
- local p=popup("VESPER MARKET","Coins and optional creator support")
- txt(p,"COIN PACKS",30,105,400,30,18,lime,23)
+ local p=popup(&quot;VESPER MARKET&quot;,&quot;Coins and optional creator support&quot;)
+ txt(p,&quot;COIN PACKS&quot;,30,105,400,30,18,lime,23)
  for n,product in ipairs(coinProducts) do
   local col=(n-1)%3; local row=math.floor((n-1)/3)
   local x=30+col*277; local y=142+row*72
-  local label=product.name.."\n"..product.price.." ROBUX"
+  local label=product.name..&quot;\n&quot;..product.price..&quot; ROBUX&quot;
   button(p,label,x,y,255,64,function()
    promptDeveloperProduct(product.id)
   end,C(48,43,72),23)
  end
- txt(p,"CREATOR SUPPORT  /  NO GAMEPLAY ADVANTAGE",30,300,810,30,16,cyan,23)
+ txt(p,&quot;CREATOR SUPPORT  /  NO GAMEPLAY ADVANTAGE&quot;,30,300,810,30,16,cyan,23)
  for n,product in ipairs(supportProducts) do
   local col=(n-1)%3; local row=math.floor((n-1)/3)
   local x=30+col*277; local y=337+row*72
-  local label=product.name.."\n"..product.price.." ROBUX"
+  local label=product.name..&quot;\n&quot;..product.price..&quot; ROBUX&quot;
   button(p,label,x,y,255,64,function()
    promptDeveloperProduct(product.id)
   end,C(58,45,78),23)
  end
- txt(p,"Coin packs are credited by the server after Roblox confirms payment. Support purchases grant no gameplay advantage.",30,490,820,48,13,muted,23)
- button(p,"Back to shop",30,555,220,48,showShop,panel,23)
+ txt(p,&quot;Coin packs are credited by the server after Roblox confirms payment. Support purchases grant no gameplay advantage.&quot;,30,490,820,48,13,muted,23)
+ button(p,&quot;Back to shop&quot;,30,555,220,48,showShop,panel,23)
 end
 local shopPage=1
 showShop=function()
- local p=popup("VESPER STYLE LAB","Build your look with boards, trails, bursts and entrances")
+ local p=popup(&quot;VESPER STYLE LAB&quot;,&quot;Build your look with boards, trails, bursts and entrances&quot;)
  local wallet=box(p,UDim2.fromOffset(265,66),UDim2.fromOffset(30,105),C(42,35,75),23); corner(wallet,15); stroke(wallet,C(165,145,255),.48)
  gradient(wallet,C(64,48,105),C(31,29,58),0)
- txt(wallet,"YOUR COINS",15,7,125,22,12,muted,24,Enum.Font.GothamBlack)
+ txt(wallet,&quot;YOUR COINS&quot;,15,7,125,22,12,muted,24,Enum.Font.GothamBlack)
  txt(wallet,tostring(profile.coins),15,27,210,31,25,lime,24,Enum.Font.GothamBlack)
- button(p,"SPIN  /  60 COINS",475,112,190,48,function()
-  local ok,result=request("spin")
+ button(p,&quot;SPIN  /  60 COINS&quot;,475,112,190,48,function()
+  local ok,result=request(&quot;spin&quot;)
   if ok then
    render()
-   if result=="UNLOCKED" and profile.lastRoll then
+   if result==&quot;UNLOCKED&quot; and profile.lastRoll then
     local target=profile.lastRoll
-    local spin=popup("VESPER STYLE SPIN","Unlocking your next style...")
-    local display=txt(spin,"",80,170,720,90,30,lime,23,Enum.Font.GothamBlack)
+    local spin=popup(&quot;VESPER STYLE SPIN&quot;,&quot;Unlocking your next style...&quot;)
+    local display=txt(spin,&quot;&quot;,80,170,720,90,30,lime,23,Enum.Font.GothamBlack)
     local sequence={1,2,3,4,5,6,7,8,9,10,11,12}
     local steps=28
     for step=1,steps do
@@ -1886,156 +1680,156 @@ showShop=function()
     task.wait(.45)
     closeModal()
     revealUnlocked(target)
-   elseif result=="SAVE_FAILED" then
-    local notice=popup("PURCHASE NOT SAVED","Your coins were not charged. Please try again in a moment.")
-    button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
-   elseif result=="ALL_UNLOCKED" then
-    local notice=popup("COLLECTION COMPLETE","You already own every available cosmetic.")
-    button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+   elseif result==&quot;SAVE_FAILED&quot; then
+    local notice=popup(&quot;PURCHASE NOT SAVED&quot;,&quot;Your coins were not charged. Please try again in a moment.&quot;)
+    button(notice,&quot;BACK TO SHOP&quot;,345,390,210,52,showShop,C(72,48,112),23)
+   elseif result==&quot;ALL_UNLOCKED&quot; then
+    local notice=popup(&quot;COLLECTION COMPLETE&quot;,&quot;You already own every available cosmetic.&quot;)
+    button(notice,&quot;BACK TO SHOP&quot;,345,390,210,52,showShop,C(72,48,112),23)
    else showShop() end
-  elseif result=="NOT_ENOUGH_COINS" then
-   local notice=popup("NOT ENOUGH COINS","You need 60 coins for a guaranteed cosmetic unlock.")
-   button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+  elseif result==&quot;NOT_ENOUGH_COINS&quot; then
+   local notice=popup(&quot;NOT ENOUGH COINS&quot;,&quot;You need 60 coins for a guaranteed cosmetic unlock.&quot;)
+   button(notice,&quot;BACK TO SHOP&quot;,345,390,210,52,showShop,C(72,48,112),23)
   else
-   local notice=popup("SPIN UNAVAILABLE","The profile service did not respond. Your coins were not spent.")
-   button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+   local notice=popup(&quot;SPIN UNAVAILABLE&quot;,&quot;The profile service did not respond. Your coins were not spent.&quot;)
+   button(notice,&quot;BACK TO SHOP&quot;,345,390,210,52,showShop,C(72,48,112),23)
   end
  end,C(67,100,43),23)
- button(p,"SUPPORT",680,112,170,48,showSupport,C(54,43,82),23)
- txt(p,"FEATURED COSMETICS",30,184,520,28,16,cyan,23,Enum.Font.GothamBlack)
+ button(p,&quot;SUPPORT&quot;,680,112,170,48,showSupport,C(54,43,82),23)
+ txt(p,&quot;FEATURED COSMETICS&quot;,30,184,520,28,16,cyan,23,Enum.Font.GothamBlack)
  for j=1,6 do
   local n=(shopPage-1)*6+j; local x=30+((j-1)%3)*285; local y=220+math.floor((j-1)/3)*116
   local cost=100+math.floor((n-1)/3)*25
-  local status=owned(n) and (equipped(n) and "✓  EQUIPPED" or "OWNED  ·  OPEN COLLECTION") or ("UNLOCK  ·  "..cost.." COINS")
+  local status=owned(n) and (equipped(n) and &quot;✓  EQUIPPED&quot; or &quot;OWNED  ·  OPEN COLLECTION&quot;) or (&quot;UNLOCK  ·  &quot;..cost..&quot; COINS&quot;)
   card(p,itemNames[n],status,x,y,255,100,itemColor(n),function()
    if owned(n) then showInventory()
    else
-    local ok,result=request("buy",n)
+    local ok,result=request(&quot;buy&quot;,n)
     if ok then
      render()
-     if result=="BOUGHT" and owned(n) then playPurchaseSound(); revealUnlocked(n)
-     elseif result=="SAVE_FAILED" then
-       local notice=popup("PURCHASE NOT SAVED","Your coins were not charged and the item was not added. Please try again.")
-       button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
-      elseif result=="NOT_ENOUGH_COINS" then
-      local notice=popup("NOT ENOUGH COINS","Play matches and complete daily goals to earn more coins.")
-      button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+     if result==&quot;BOUGHT&quot; and owned(n) then playPurchaseSound(); revealUnlocked(n)
+     elseif result==&quot;SAVE_FAILED&quot; then
+       local notice=popup(&quot;PURCHASE NOT SAVED&quot;,&quot;Your coins were not charged and the item was not added. Please try again.&quot;)
+       button(notice,&quot;BACK TO SHOP&quot;,345,390,210,52,showShop,C(72,48,112),23)
+      elseif result==&quot;NOT_ENOUGH_COINS&quot; then
+      local notice=popup(&quot;NOT ENOUGH COINS&quot;,&quot;Play matches and complete daily goals to earn more coins.&quot;)
+      button(notice,&quot;BACK TO SHOP&quot;,345,390,210,52,showShop,C(72,48,112),23)
      else showShop() end
     else
-     local notice=popup("SHOP TEMPORARILY UNAVAILABLE","The game could not reach the profile service. Check the server output.")
-     button(notice,"BACK TO SHOP",345,390,210,52,showShop,C(72,48,112),23)
+     local notice=popup(&quot;SHOP TEMPORARILY UNAVAILABLE&quot;,&quot;The game could not reach the profile service. Check the server output.&quot;)
+     button(notice,&quot;BACK TO SHOP&quot;,345,390,210,52,showShop,C(72,48,112),23)
     end
    end
   end)
  end
- button(p,"‹  PREVIOUS",30,465,175,43,function() shopPage=1; showShop() end,panel,23)
- button(p,"NEXT  ›",220,465,175,43,function() shopPage=2; showShop() end,panel,23)
- txt(p,"Choose an item to unlock it directly. Your collection is always available from the sidebar.",30,525,820,40,14,muted,23)
+ button(p,&quot;‹  PREVIOUS&quot;,30,465,175,43,function() shopPage=1; showShop() end,panel,23)
+ button(p,&quot;NEXT  ›&quot;,220,465,175,43,function() shopPage=2; showShop() end,panel,23)
+ txt(p,&quot;Choose an item to unlock it directly. Your collection is always available from the sidebar.&quot;,30,525,820,40,14,muted,23)
 end
 showRanks=function()
- local p=popup("RANKED LEADERBOARD","Top 20 players by ranked Elo")
- txt(p,"YOUR RATING  /  "..profile.elo,30,105,800,40,22,lime,23)
- local ok,rows=pcall(function() return profileRemote:InvokeServer("leaderboard") end)
- if not ok or type(rows)~="table" or #rows==0 then
-  txt(p,"No ranked results yet.",30,165,800,50,19,muted,23); return
+ local p=popup(&quot;RANKED LEADERBOARD&quot;,&quot;Top 20 players by ranked Elo&quot;)
+ txt(p,&quot;YOUR RATING  /  &quot;..profile.elo,30,105,800,40,22,lime,23)
+ local ok,rows=pcall(function() return profileRemote:InvokeServer(&quot;leaderboard&quot;) end)
+ if not ok or type(rows)~=&quot;table&quot; or #rows==0 then
+  txt(p,&quot;No ranked results yet.&quot;,30,165,800,50,19,muted,23); return
  end
  for n,row in ipairs(rows) do
   local x=30+math.floor((n-1)/10)*420; local y=151+((n-1)%10)*44
-  txt(p,string.format("%02d   %s   ·   %d",n,row.name,row.elo),x,y,395,40,17,white,23)
+  txt(p,string.format(&quot;%02d   %s   ·   %d&quot;,n,row.name,row.elo),x,y,395,40,17,white,23)
  end
 end
 local memeOpenings={
- {name="Чингисхан",tag="Конная орда · атака",moves="Создаёт восемь коней на 3-й горизонтали белых или 6-й горизонтали чёрных.",note="Конница появляется единым строем и давит на центр. Контра: «Допрос» — проверка особых фигур; также можно ограничить число коней, которые могут атаковать за один ход.",counter="Допрос или оборонительная способность, которая блокирует появление подкрепления."},
- {name="Бородино",tag="Поход на Москву",moves="Одна выбранная пешка получает особую цель — дойти до одной из ладей соперника.",note="Пешка начинает поход по отмеченному маршруту. При достижении цели срабатывает эффект захвата ладьи, если клетка и правила позиции это позволяют.",counter="Эвакуация ладьи: соперник может один раз переставить целевую ладью на безопасное поле."},
- {name="Пётр I",tag="Король под прикрытием",moves="Король временно маскируется под пешку визуально, но остаётся королём по правилам.",note="Маскировка меняет внешний вид и скрывает личность фигуры до раскрытия. Король не получает пешечные ходы и не может игнорировать шах.",counter="Допрос раскрывает замаскированного короля и снимает маскировку."},
- {name="Допрос",tag="Контра маскировке",moves="Проверяет выбранную подозрительную фигуру и раскрывает короля Петра I.",note="Способность создана как прямая контра Петру I. Если маскировки нет, заряд не тратится.",counter="Не активировать маскировку рядом с фигурой, которую соперник уже проверил."},
- {name="Берлинская стена",tag="Ладьи и ферзи · оборона",moves="Белые: ладьи на 3-й и 5-й горизонталях, ферзи на 4-й. Чёрные: ладьи на 6-й и 4-й, ферзи на 5-й.",note="Только один игрок может первым активировать стену за партию. Перед появлением фигур игра проверяет свободные клетки и безопасность короля; невозможные появления отменяются.",counter="Разрушение стены: особая контра убирает одну выбранную часть построения, не создавая фигур."},
- {name="Пушкин на дуэль",tag="Вызов одной фигуры",moves="Вызывает выбранную фигуру соперника на дуэль на отдельной безопасной мини-площадке.",note="Результат дуэли определяет, какая фигура временно теряет ход. Короли не могут быть целью дуэли.",counter="Отказ от дуэли: потратить способность защиты и сохранить ход фигуры."},
- {name="Наполеон",tag="Императорский приказ",moves="Выбранная своя фигура получает один дополнительный шаг в пределах обычного типа хода.",note="Дополнительный шаг не может перепрыгивать фигуры, проходить сквозь шах или нарушать правила короля.",counter="Тактическая пауза отменяет усиление до его применения."},
- {name="Суворов",tag="Быстрый марш",moves="До двух своих пешек могут продвинуться на одну дополнительную клетку, если путь свободен.",note="Усиление действует один раз и не разрешает перепрыгивать фигуры или захватывать прямо перед собой.",counter="Заслон блокирует выбранную линию продвижения."},
- {name="Казачий рейд",tag="Конный манёвр",moves="Один свой конь получает второй обычный ход после завершения первого, если король остаётся в безопасности.",note="Оба перемещения проверяются на легальность; нельзя захватить короля или выполнить бесконечную серию ходов.",counter="Ловушка конницы отменяет второй шаг, если конь попал под контроль."},
- {name="Царский указ",tag="Пешечное превращение",moves="Выбранная пешка получает право превратиться в коня или слона при достижении последней горизонтали.",note="Обычное превращение остаётся доступным. Указ только добавляет выбор и не позволяет превратиться раньше времени.",counter="Пешечный заслон мешает продвижению, пока действует указ."},
- {name="Великая перестановка",tag="Обмен позициями",moves="Меняет местами две выбранные свои фигуры, если обе клетки безопасны для короля.",note="Нельзя переставлять короля под шах, менять местами короля с другой фигурой или обходить шах рокировкой.",counter="Фиксация позиции запрещает один обмен."},
- {name="Подкрепление",tag="Пешечный резерв",moves="Добавляет одну резервную пешку на свободную клетку своей второй горизонтали.",note="Пешка появляется только на свободном поле и не может возникнуть с шахом королю соперника.",counter="Перехват резерва отменяет появление пешки."},
- {name="Железный занавес",tag="Защита участка",moves="На один ход усиливает защиту выбранного участка доски и подсвечивает клетки под защитой.",note="Не делает фигуры неуязвимыми и не отменяет шах или мат; это временная оборонительная способность.",counter="Прорыв снимает защиту с одной клетки."},
- {name="Блицкриг",tag="Темповая атака",moves="После обычного легального хода выбранная фигура получает короткий дополнительный темп.",note="Дополнительный ход разрешён только если не нарушает очередь и не оставляет своего короля под шахом.",counter="Задержка отменяет дополнительный темп."},
- {name="Революция",tag="Пешечный переворот",moves="До двух пешек временно получают возможность ходить как кони один раз.",note="Фигура остаётся пешкой для захвата и превращения; особый ход проверяется обычным фильтром легальности.",counter="Допрос или подавление эффекта возвращает пешкам обычные ходы."},
- {name="Ложное отступление",tag="Обманный манёвр",moves="После легального хода фигура может вернуться на исходную клетку, если она свободна.",note="Возврат считается отдельным эффектом способности и не отменяет уже совершённые захваты.",counter="Блокировка клетки не позволяет выполнить отступление."},
- {name="Последний бастион",tag="Защита короля",moves="Один раз подсвечивает и укрепляет доступные клетки вокруг своего короля на один ход.",note="Не отменяет шах, мат или легальные атаки. Эффект только помогает выбрать защитный ответ.",counter="Обходной манёвр позволяет атаковать с другого направления."}
+ {name=&quot;Чингисхан&quot;,tag=&quot;Конная орда · атака&quot;,moves=&quot;Создаёт восемь коней на 3-й горизонтали белых или 6-й горизонтали чёрных.&quot;,note=&quot;Конница появляется единым строем и давит на центр. Контра: «Допрос» — проверка особых фигур; также можно ограничить число коней, которые могут атаковать за один ход.&quot;,counter=&quot;Допрос или оборонительная способность, которая блокирует появление подкрепления.&quot;},
+ {name=&quot;Бородино&quot;,tag=&quot;Поход на Москву&quot;,moves=&quot;Одна выбранная пешка получает особую цель — дойти до одной из ладей соперника.&quot;,note=&quot;Пешка начинает поход по отмеченному маршруту. При достижении цели срабатывает эффект захвата ладьи, если клетка и правила позиции это позволяют.&quot;,counter=&quot;Эвакуация ладьи: соперник может один раз переставить целевую ладью на безопасное поле.&quot;},
+ {name=&quot;Пётр I&quot;,tag=&quot;Король под прикрытием&quot;,moves=&quot;Король временно маскируется под пешку визуально, но остаётся королём по правилам.&quot;,note=&quot;Маскировка меняет внешний вид и скрывает личность фигуры до раскрытия. Король не получает пешечные ходы и не может игнорировать шах.&quot;,counter=&quot;Допрос раскрывает замаскированного короля и снимает маскировку.&quot;},
+ {name=&quot;Допрос&quot;,tag=&quot;Контра маскировке&quot;,moves=&quot;Проверяет выбранную подозрительную фигуру и раскрывает короля Петра I.&quot;,note=&quot;Способность создана как прямая контра Петру I. Если маскировки нет, заряд не тратится.&quot;,counter=&quot;Не активировать маскировку рядом с фигурой, которую соперник уже проверил.&quot;},
+ {name=&quot;Берлинская стена&quot;,tag=&quot;Ладьи и ферзи · оборона&quot;,moves=&quot;Белые: ладьи на 3-й и 5-й горизонталях, ферзи на 4-й. Чёрные: ладьи на 6-й и 4-й, ферзи на 5-й.&quot;,note=&quot;Только один игрок может первым активировать стену за партию. Перед появлением фигур игра проверяет свободные клетки и безопасность короля; невозможные появления отменяются.&quot;,counter=&quot;Разрушение стены: особая контра убирает одну выбранную часть построения, не создавая фигур.&quot;},
+ {name=&quot;Пушкин на дуэль&quot;,tag=&quot;Вызов одной фигуры&quot;,moves=&quot;Вызывает выбранную фигуру соперника на дуэль на отдельной безопасной мини-площадке.&quot;,note=&quot;Результат дуэли определяет, какая фигура временно теряет ход. Короли не могут быть целью дуэли.&quot;,counter=&quot;Отказ от дуэли: потратить способность защиты и сохранить ход фигуры.&quot;},
+ {name=&quot;Наполеон&quot;,tag=&quot;Императорский приказ&quot;,moves=&quot;Выбранная своя фигура получает один дополнительный шаг в пределах обычного типа хода.&quot;,note=&quot;Дополнительный шаг не может перепрыгивать фигуры, проходить сквозь шах или нарушать правила короля.&quot;,counter=&quot;Тактическая пауза отменяет усиление до его применения.&quot;},
+ {name=&quot;Суворов&quot;,tag=&quot;Быстрый марш&quot;,moves=&quot;До двух своих пешек могут продвинуться на одну дополнительную клетку, если путь свободен.&quot;,note=&quot;Усиление действует один раз и не разрешает перепрыгивать фигуры или захватывать прямо перед собой.&quot;,counter=&quot;Заслон блокирует выбранную линию продвижения.&quot;},
+ {name=&quot;Казачий рейд&quot;,tag=&quot;Конный манёвр&quot;,moves=&quot;Один свой конь получает второй обычный ход после завершения первого, если король остаётся в безопасности.&quot;,note=&quot;Оба перемещения проверяются на легальность; нельзя захватить короля или выполнить бесконечную серию ходов.&quot;,counter=&quot;Ловушка конницы отменяет второй шаг, если конь попал под контроль.&quot;},
+ {name=&quot;Царский указ&quot;,tag=&quot;Пешечное превращение&quot;,moves=&quot;Выбранная пешка получает право превратиться в коня или слона при достижении последней горизонтали.&quot;,note=&quot;Обычное превращение остаётся доступным. Указ только добавляет выбор и не позволяет превратиться раньше времени.&quot;,counter=&quot;Пешечный заслон мешает продвижению, пока действует указ.&quot;},
+ {name=&quot;Великая перестановка&quot;,tag=&quot;Обмен позициями&quot;,moves=&quot;Меняет местами две выбранные свои фигуры, если обе клетки безопасны для короля.&quot;,note=&quot;Нельзя переставлять короля под шах, менять местами короля с другой фигурой или обходить шах рокировкой.&quot;,counter=&quot;Фиксация позиции запрещает один обмен.&quot;},
+ {name=&quot;Подкрепление&quot;,tag=&quot;Пешечный резерв&quot;,moves=&quot;Добавляет одну резервную пешку на свободную клетку своей второй горизонтали.&quot;,note=&quot;Пешка появляется только на свободном поле и не может возникнуть с шахом королю соперника.&quot;,counter=&quot;Перехват резерва отменяет появление пешки.&quot;},
+ {name=&quot;Железный занавес&quot;,tag=&quot;Защита участка&quot;,moves=&quot;На один ход усиливает защиту выбранного участка доски и подсвечивает клетки под защитой.&quot;,note=&quot;Не делает фигуры неуязвимыми и не отменяет шах или мат; это временная оборонительная способность.&quot;,counter=&quot;Прорыв снимает защиту с одной клетки.&quot;},
+ {name=&quot;Блицкриг&quot;,tag=&quot;Темповая атака&quot;,moves=&quot;После обычного легального хода выбранная фигура получает короткий дополнительный темп.&quot;,note=&quot;Дополнительный ход разрешён только если не нарушает очередь и не оставляет своего короля под шахом.&quot;,counter=&quot;Задержка отменяет дополнительный темп.&quot;},
+ {name=&quot;Революция&quot;,tag=&quot;Пешечный переворот&quot;,moves=&quot;До двух пешек временно получают возможность ходить как кони один раз.&quot;,note=&quot;Фигура остаётся пешкой для захвата и превращения; особый ход проверяется обычным фильтром легальности.&quot;,counter=&quot;Допрос или подавление эффекта возвращает пешкам обычные ходы.&quot;},
+ {name=&quot;Ложное отступление&quot;,tag=&quot;Обманный манёвр&quot;,moves=&quot;После легального хода фигура может вернуться на исходную клетку, если она свободна.&quot;,note=&quot;Возврат считается отдельным эффектом способности и не отменяет уже совершённые захваты.&quot;,counter=&quot;Блокировка клетки не позволяет выполнить отступление.&quot;},
+ {name=&quot;Последний бастион&quot;,tag=&quot;Защита короля&quot;,moves=&quot;Один раз подсвечивает и укрепляет доступные клетки вокруг своего короля на один ход.&quot;,note=&quot;Не отменяет шах, мат или легальные атаки. Эффект только помогает выбрать защитный ответ.&quot;,counter=&quot;Обходной манёвр позволяет атаковать с другого направления.&quot;}
 }
 local function abilityStudied(index) return profile.abilities and profile.abilities[tostring(index)]==true end
 local function showMemeOpeningDetail(index)
  local o=memeOpenings[index]; if not o then return end
  local p=popup(o.name,o.tag)
  local learned=abilityStudied(index)
- txt(p,"МЕХАНИКА СПОСОБНОСТИ",30,112,800,30,17,cyan,23,Enum.Font.GothamBlack)
+ txt(p,&quot;МЕХАНИКА СПОСОБНОСТИ&quot;,30,112,800,30,17,cyan,23,Enum.Font.GothamBlack)
  txt(p,o.moves,30,145,820,88,18,white,23,Enum.Font.GothamMedium)
- txt(p,"КАК РАБОТАЕТ",30,245,800,28,16,cyan,23,Enum.Font.GothamBlack)
+ txt(p,&quot;КАК РАБОТАЕТ&quot;,30,245,800,28,16,cyan,23,Enum.Font.GothamBlack)
  txt(p,o.note,30,276,820,76,16,white,23,Enum.Font.GothamMedium)
- txt(p,"КОНТРМЕРА",30,365,800,28,16,lime,23,Enum.Font.GothamBlack)
+ txt(p,&quot;КОНТРМЕРА&quot;,30,365,800,28,16,lime,23,Enum.Font.GothamBlack)
  txt(p,o.counter,30,395,820,68,16,white,23,Enum.Font.GothamMedium)
- button(p,learned and "✓  ИЗУЧЕНО" or "ИЗУЧИТЬ  ·  100 МОНЕТ",30,500,290,52,function()
+ button(p,learned and &quot;✓  ИЗУЧЕНО&quot; or &quot;ИЗУЧИТЬ  ·  100 МОНЕТ&quot;,30,500,290,52,function()
   if learned then return end
-  local ok,result=request("studyAbility",index)
+  local ok,result=request(&quot;studyAbility&quot;,index)
   if ok then
-   if result=="STUDIED" or result=="ALREADY_STUDIED" then
+   if result==&quot;STUDIED&quot; or result==&quot;ALREADY_STUDIED&quot; then
     playPurchaseSound()
     showMemeOpeningDetail(index)
-   elseif result=="NOT_ENOUGH_COINS" then
-    local notice=popup("НЕ ХВАТАЕТ МОНЕТ","Для изучения способности нужно 100 монет.")
-    txt(notice,"Твой баланс: "..tostring(profile.coins).." монет.",30,155,820,38,18,lime,23,Enum.Font.GothamBold)
-    button(notice,"ПОНЯТНО",345,225,210,50,closeModal,C(92,63,154),23)
+   elseif result==&quot;NOT_ENOUGH_COINS&quot; then
+    local notice=popup(&quot;НЕ ХВАТАЕТ МОНЕТ&quot;,&quot;Для изучения способности нужно 100 монет.&quot;)
+    txt(notice,&quot;Твой баланс: &quot;..tostring(profile.coins)..&quot; монет.&quot;,30,155,820,38,18,lime,23,Enum.Font.GothamBold)
+    button(notice,&quot;ПОНЯТНО&quot;,345,225,210,50,closeModal,C(92,63,154),23)
    else
-    local notice=popup("НЕ УДАЛОСЬ ИЗУЧИТЬ","Покупка не подтверждена. Попробуй ещё раз.")
-    button(notice,"ЗАКРЫТЬ",345,190,210,50,closeModal,C(92,63,154),23)
+    local notice=popup(&quot;НЕ УДАЛОСЬ ИЗУЧИТЬ&quot;,&quot;Покупка не подтверждена. Попробуй ещё раз.&quot;)
+    button(notice,&quot;ЗАКРЫТЬ&quot;,345,190,210,50,closeModal,C(92,63,154),23)
    end
   end
  end,learned and C(49,112,70) or C(112,72,190),23)
- txt(p,"Цена изучения: 100 монет. Покупка сохраняется в профиле. Игровой эффект способности подключается отдельно.",340,500,500,55,13,muted,23)
+ txt(p,&quot;Цена изучения: 100 монет. Покупка сохраняется в профиле. Игровой эффект способности подключается отдельно.&quot;,340,500,500,55,13,muted,23)
 end
 local function showMemeOpenings()
- local p=popup("ABILITY BOOK","17 способностей · изучение стоит 100 монет за карточку")
- local list=Instance.new("ScrollingFrame"); list.Name="AbilityBookList"; list.BackgroundTransparency=1; list.BorderSizePixel=0
+ local p=popup(&quot;ABILITY BOOK&quot;,&quot;17 способностей · изучение стоит 100 монет за карточку&quot;)
+ local list=Instance.new(&quot;ScrollingFrame&quot;); list.Name=&quot;AbilityBookList&quot;; list.BackgroundTransparency=1; list.BorderSizePixel=0
  list.Position=UDim2.fromOffset(20,105); list.Size=UDim2.fromOffset(860,480); list.CanvasSize=UDim2.fromOffset(0,0)
  list.ScrollBarThickness=8; list.ScrollBarImageColor3=lime; list.Parent=p; list.ZIndex=22
- list:SetAttribute("Popup",true)
+ list:SetAttribute(&quot;Popup&quot;,true)
  for n,o in ipairs(memeOpenings) do
   local x=12+((n-1)%3)*280; local y=10+math.floor((n-1)/3)*88
-  card(list,o.name,(abilityStudied(n) and "✓ Изучено · " or "100 монет · ")..o.tag,x,y,264,76,C(53+(n*7)%42,43+(n*5)%34,91+(n*9)%72),function()
+  card(list,o.name,(abilityStudied(n) and &quot;✓ Изучено · &quot; or &quot;100 монет · &quot;)..o.tag,x,y,264,76,C(53+(n*7)%42,43+(n*5)%34,91+(n*9)%72),function()
    showMemeOpeningDetail(n)
   end)
  end
  list.CanvasSize=UDim2.fromOffset(0,10+math.ceil(#memeOpenings/3)*88)
- txt(p,"Прокручивай список. В каждой карточке есть эффект и контрмера.",30,590,820,25,13,muted,23)
+ txt(p,&quot;Прокручивай список. В каждой карточке есть эффект и контрмера.&quot;,30,590,820,25,13,muted,23)
 end
 
 showDaily=function()
- local p=popup("DAILY REWARDS","Daily login gives 25 coins. Goals reset at midnight UTC.")
+ local p=popup(&quot;DAILY REWARDS&quot;,&quot;Daily login gives 25 coins. Goals reset at midnight UTC.&quot;)
  local data=profile.daily
- for n,g in ipairs({{"games","Complete a game",1,20},{"captures","Capture pieces",3,15},
-  {"checks","Give checks",2,15},{"wins","Win a game",1,25}}) do
+ for n,g in ipairs({{&quot;games&quot;,&quot;Complete a game&quot;,1,20},{&quot;captures&quot;,&quot;Capture pieces&quot;,3,15},
+  {&quot;checks&quot;,&quot;Give checks&quot;,2,15},{&quot;wins&quot;,&quot;Win a game&quot;,1,25}}) do
   local count=data[g[1]] or 0
-  card(p,g[2],math.min(count,g[3]).." / "..g[3].."  ·  "..g[4].." coins"..(data.claimed[g[1]] and "  ·  Claimed" or ""),
+  card(p,g[2],math.min(count,g[3])..&quot; / &quot;..g[3]..&quot;  ·  &quot;..g[4]..&quot; coins&quot;..(data.claimed[g[1]] and &quot;  ·  Claimed&quot; or &quot;&quot;),
    30+((n-1)%2)*420,115+math.floor((n-1)/2)*120,400,105,C(49+n*6,43,88),function() end)
  end
- txt(p,"Ranked games count toward goals. Completed bot games count up to three times daily.",30,390,820,65,18,muted,23)
- button(p,"Open phonk player",30,480,250,55,musicMenu,panel,23)
+ txt(p,&quot;Ranked games count toward goals. Completed bot games count up to three times daily.&quot;,30,390,820,65,18,muted,23)
+ button(p,&quot;Open phonk player&quot;,30,480,250,55,musicMenu,panel,23)
 end
 
 local rail=box(stage,UDim2.fromOffset(166,710),UDim2.fromOffset(8,5),ink,3); rail.BackgroundTransparency=1
-txt(rail,"VESPER",8,6,155,43,30,lime,4,Enum.Font.GothamBlack)
-txt(rail,"CHESS",8,42,155,34,25,white,4,Enum.Font.GothamBlack)
-local nav={{"ABILITY BOOK",showMemeOpenings},{"Music",musicMenu},{"Inventory",showInventory},{"Shop",showShop},{"Ranks",showRanks},{"Tutorial",showGuide},{"Settings",settingsMenu}}
+txt(rail,&quot;VESPER&quot;,8,6,155,43,30,lime,4,Enum.Font.GothamBlack)
+txt(rail,&quot;CHESS&quot;,8,42,155,34,25,white,4,Enum.Font.GothamBlack)
+local nav={{&quot;ABILITY BOOK&quot;,showMemeOpenings},{&quot;Music&quot;,musicMenu},{&quot;Inventory&quot;,showInventory},{&quot;Shop&quot;,showShop},{&quot;Ranks&quot;,showRanks},{&quot;Tutorial&quot;,showGuide},{&quot;Settings&quot;,settingsMenu}}
 for n,item in ipairs(nav) do button(rail,item[1],4,100+(n-1)*60,154,49,item[2],n==1 and C(103,69,177) or C(43,40,67),4) end
 -- Position evaluation is independent of the cinematic score.
 local evalTrack=box(stage,UDim2.fromOffset(10,576),UDim2.fromOffset(174,70),C(42,38,61),9)
 corner(evalTrack,5); stroke(evalTrack,edge,.1)
 local evalWhite=box(evalTrack,UDim2.fromScale(1,.5),UDim2.fromScale(0,.5),C(232,239,215),10); corner(evalWhite,5)
 local evalPanel=box(rail,UDim2.fromOffset(154,105),UDim2.fromOffset(4,469),panel,4); corner(evalPanel,12); stroke(evalPanel,edge,.3)
-txt(evalPanel,"POSITION AURA",9,2,140,24,14,lime,5)
-local evalText=txt(evalPanel,"0.00",9,27,140,28,20,white,5)
-local evalSide=txt(evalPanel,"Equal position",9,54,140,20,12,muted,5)
-button(evalPanel,"Highlights",8,77,138,24,showAura,C(56,42,91),6)
+txt(evalPanel,&quot;POSITION AURA&quot;,9,2,140,24,14,lime,5)
+local evalText=txt(evalPanel,&quot;0.00&quot;,9,27,140,28,20,white,5)
+local evalSide=txt(evalPanel,&quot;Equal position&quot;,9,54,140,20,12,muted,5)
+button(evalPanel,&quot;Highlights&quot;,8,77,138,24,showAura,C(56,42,91),6)
 local evaluatedBoard,evaluatedSide,evaluatedScore=nil,nil,0
 local function updateAnalysis()
  if evaluatedBoard~=b or evaluatedSide~=side then
@@ -2056,11 +1850,11 @@ local function updateAnalysis()
  local fraction=1/(1+math.exp(-math.clamp(score,-3000,3000)/480))
  local top=flip and 0 or 1-fraction
  anim(evalWhite,.3,{Size=UDim2.fromScale(1,fraction),Position=UDim2.fromScale(0,top)})
- evalText.Text=math.abs(score)&gt;=9000 and (score&gt;0 and "+M" or "−M") or string.format("%+.2f",score/100)
- evalSide.Text=math.abs(score)&lt;35 and "Equal position" or (score&gt;0 and "White advantage" or "Black advantage")
+ evalText.Text=math.abs(score)&gt;=9000 and (score&gt;0 and &quot;+M&quot; or &quot;−M&quot;) or string.format(&quot;%+.2f&quot;,score/100)
+ evalSide.Text=math.abs(score)&lt;35 and &quot;Equal position&quot; or (score&gt;0 and &quot;White advantage&quot; or &quot;Black advantage&quot;)
  evalText.TextColor3=score&gt;=0 and white or pink
 
- local playerSide=mode=="online" and (onlineColor~=0 and onlineColor or 1) or 1
+ local playerSide=mode==&quot;online&quot; and (onlineColor~=0 and onlineColor or 1) or 1
  local playerScore=score*playerSide
  local strength=math.clamp((math.abs(playerScore)-80)/850,0,1)
  local neutralA=C(29,21,53); local neutralB=C(8,13,27)
@@ -2072,86 +1866,86 @@ local function updateAnalysis()
 
 end
 
-local rating=txt(rail,"",8,575,150,70,19,lime,4)
+local rating=txt(rail,&quot;&quot;,8,575,150,70,19,lime,4)
 local name=txt(rail,player.DisplayName,8,645,150,42,15,muted,4)
 local top=box(stage,UDim2.fromOffset(576,48),UDim2.fromOffset(192,12),panel,3); corner(top,12); stroke(top,edge,.25)
-txt(top,"BLACK",12,0,70,48,14,pink,4)
-local topTrack=txt(top,"",85,0,325,48,17,white,4)
-button(top,"▶",522,5,42,38,musicMenu,C(52,45,82),4)
+txt(top,&quot;BLACK&quot;,12,0,70,48,14,pink,4)
+local topTrack=txt(top,&quot;&quot;,85,0,325,48,17,white,4)
+button(top,&quot;▶&quot;,522,5,42,38,musicMenu,C(52,45,82),4)
 local bars={}
 for n=1,12 do
  local bar=box(top,UDim2.fromOffset(4,8),UDim2.fromOffset(424+(n-1)*7,20),pink,4); corner(bar,3); bars[n]=bar
 end
 local bottom=box(stage,UDim2.fromOffset(576,45),UDim2.fromOffset(192,656),panel,3); corner(bottom,12); stroke(bottom,edge,.25)
-txt(bottom,"WHITE",12,0,70,45,14,cyan,4)
-local bottomTrack=txt(bottom,"",85,0,350,45,17,white,4)
+txt(bottom,&quot;WHITE&quot;,12,0,70,45,14,cyan,4)
+local bottomTrack=txt(bottom,&quot;&quot;,85,0,350,45,17,white,4)
 refreshTrackLabels=function()
- local t=tracks[activeTrack]; local label=t.name.."  /  "..t.bpm.." BPM"
+ local t=tracks[activeTrack]; local label=t.name..&quot;  /  &quot;..t.bpm..&quot; BPM&quot;
  topTrack.Text=label; bottomTrack.Text=label
 end
 refreshTrackLabels()
-button(bottom,"▶",522,4,42,37,musicMenu,C(52,45,82),4)
+button(bottom,&quot;▶&quot;,522,4,42,37,musicMenu,C(52,45,82),4)
 local right=box(stage,UDim2.fromOffset(316,690),UDim2.fromOffset(782,15),ink,3); right.BackgroundTransparency=1
 local homePanel=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); homePanel.BackgroundTransparency=1
-txt(homePanel,"MAIN MENU",0,5,310,43,27,lime,4,Enum.Font.GothamBlack)
-txt(homePanel,"Choose your next match",1,48,300,33,15,muted,4,Enum.Font.GothamMedium)
-card(homePanel,"PLAY","Ranked, bots and time controls",0,92,310,128,C(85,124,42),showModes,5)
-card(homePanel,"Challenge","Play with a friend",0,232,310,105,C(96,53,144),function()
- local p=popup("PLAY TOGETHER","Choose a local game or invite a player in this server")
- button(p,"Local two players",30,120,260,58,function() begin("local") end,panel,23)
+txt(homePanel,&quot;MAIN MENU&quot;,0,5,310,43,27,lime,4,Enum.Font.GothamBlack)
+txt(homePanel,&quot;Choose your next match&quot;,1,48,300,33,15,muted,4,Enum.Font.GothamMedium)
+card(homePanel,&quot;PLAY&quot;,&quot;Ranked, bots and time controls&quot;,0,92,310,128,C(85,124,42),showModes,5)
+card(homePanel,&quot;Challenge&quot;,&quot;Play with a friend&quot;,0,232,310,105,C(96,53,144),function()
+ local p=popup(&quot;PLAY TOGETHER&quot;,&quot;Choose a local game or invite a player in this server&quot;)
+ button(p,&quot;Local two players&quot;,30,120,260,58,function() begin(&quot;local&quot;) end,panel,23)
  local y=205
  for _,other in ipairs(Players:GetPlayers()) do if other~=player then
-  button(p,"Invite "..other.DisplayName,30,y,400,50,function() remote:FireServer("invite",other.UserId); closeModal() end,panel,23); y+=56
+  button(p,&quot;Invite &quot;..other.DisplayName,30,y,400,50,function() remote:FireServer(&quot;invite&quot;,other.UserId); closeModal() end,panel,23); y+=56
  end end
- if y==205 then txt(p,"No other players are in this server yet.",30,210,760,55,20,muted,23) end
+ if y==205 then txt(p,&quot;No other players are in this server yet.&quot;,30,210,760,55,20,muted,23) end
 end,2)
-card(homePanel,"Play a bot","Eight target ratings",0,349,310,105,C(47,72,137),showModes,6)
-card(homePanel,"Daily challenges","View today's goals",0,466,310,98,C(71,53,101),showDaily,3)
-button(homePanel,"★  ABILITY BOOK  ·  17 POWERS",0,575,310,48,showMemeOpenings,C(112,72,190),5)
-button(homePanel,"TRAINING ROOM",0,630,310,44,showGuide,C(40,111,137),5)
+card(homePanel,&quot;Play a bot&quot;,&quot;Eight target ratings&quot;,0,349,310,105,C(47,72,137),showModes,6)
+card(homePanel,&quot;Daily challenges&quot;,&quot;View today's goals&quot;,0,466,310,98,C(71,53,101),showDaily,3)
+button(homePanel,&quot;★  ABILITY BOOK  ·  17 POWERS&quot;,0,575,310,48,showMemeOpenings,C(112,72,190),5)
+button(homePanel,&quot;TRAINING ROOM&quot;,0,630,310,44,showGuide,C(40,111,137),5)
 local hud=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); hud.BackgroundTransparency=1
-txt(hud,"MATCH",8,5,300,45,28,lime,4,Enum.Font.GothamBlack)
-local turn=txt(hud,"",8,53,300,42,19,white,4)
-local clockText=txt(hud,"",8,99,300,45,23,cyan,4)
-local moves=txt(hud,"",8,160,295,350,16,muted,4,Enum.Font.GothamMedium); moves.TextYAlignment=Enum.TextYAlignment.Top
-button(hud,"New game",0,535,145,48,function()
- local p=popup("NEW GAME","Leave the current game and return to the main menu?")
- button(p,"Return to menu",30,125,250,55,function() reset("home") end,C(75,101,46),23)
- button(p,"Continue game",300,125,250,55,closeModal,panel,23)
+txt(hud,&quot;MATCH&quot;,8,5,300,45,28,lime,4,Enum.Font.GothamBlack)
+local turn=txt(hud,&quot;&quot;,8,53,300,42,19,white,4)
+local clockText=txt(hud,&quot;&quot;,8,99,300,45,23,cyan,4)
+local moves=txt(hud,&quot;&quot;,8,160,295,350,16,muted,4,Enum.Font.GothamMedium); moves.TextYAlignment=Enum.TextYAlignment.Top
+button(hud,&quot;New game&quot;,0,535,145,48,function()
+ local p=popup(&quot;NEW GAME&quot;,&quot;Leave the current game and return to the main menu?&quot;)
+ button(p,&quot;Return to menu&quot;,30,125,250,55,function() reset(&quot;home&quot;) end,C(75,101,46),23)
+ button(p,&quot;Continue game&quot;,300,125,250,55,closeModal,panel,23)
 end,panel,4)
-button(hud,"Flip board",160,535,150,48,function() flip=not flip; render() end,panel,4)
-button(hud,"Draw",0,592,145,44,function() if mode=="online" then remote:FireServer("draw") end end,panel,4)
-button(hud,"Resign",160,592,150,44,function()
- if mode=="online" then
-  local p=popup("RESIGN","Resign this ranked game?")
-  button(p,"Resign",30,130,220,55,function() closeModal(); remote:FireServer("resign") end,C(125,48,75),23)
-  button(p,"Cancel",270,130,220,55,closeModal,panel,23)
+button(hud,&quot;Flip board&quot;,160,535,150,48,function() flip=not flip; render() end,panel,4)
+button(hud,&quot;Draw&quot;,0,592,145,44,function() if mode==&quot;online&quot; then remote:FireServer(&quot;draw&quot;) end end,panel,4)
+button(hud,&quot;Resign&quot;,160,592,150,44,function()
+ if mode==&quot;online&quot; then
+  local p=popup(&quot;RESIGN&quot;,&quot;Resign this ranked game?&quot;)
+  button(p,&quot;Resign&quot;,30,130,220,55,function() closeModal(); remote:FireServer(&quot;resign&quot;) end,C(125,48,75),23)
+  button(p,&quot;Cancel&quot;,270,130,220,55,closeModal,panel,23)
  end
 end,panel,4)
 updateHUD=function()
- local home=mode=="home" or searching
+ local home=mode==&quot;home&quot; or searching
  homePanel.Visible=home; hud.Visible=not home
- rating.Text="RATING\n"..tostring(profile.elo or 1200).." ELO"
- turn.Text=(side==1 and "White" or "Black").." to move"..(check(b,side) and "  •  Check" or "")
- clockText.Text=mode=="online" and (clock(clocks[1]).."  /  "..clock(clocks[2])) or (mode=="bot" and ("Bot  /  "..botRatings[level].." Elo") or "Local match")
- local lines={"MOVE HISTORY",""}
+ rating.Text=&quot;RATING\n&quot;..tostring(profile.elo or 1200)..&quot; ELO&quot;
+ turn.Text=(side==1 and &quot;White&quot; or &quot;Black&quot;)..&quot; to move&quot;..(check(b,side) and &quot;  •  Check&quot; or &quot;&quot;)
+ clockText.Text=mode==&quot;online&quot; and (clock(clocks[1])..&quot;  /  &quot;..clock(clocks[2])) or (mode==&quot;bot&quot; and (&quot;Bot  /  &quot;..botRatings[level]..&quot; Elo&quot;) or &quot;Local match&quot;)
+ local lines={&quot;MOVE HISTORY&quot;,&quot;&quot;}
  for n,h in ipairs(history) do
   local row=math.floor((n-1)/2)+1
-  local str=notation(h.move.a).."–"..notation(h.move.z)
-  if n%2==1 then table.insert(lines,row..".  "..str) else lines[#lines]=lines[#lines].."    "..str end
+  local str=notation(h.move.a)..&quot;–&quot;..notation(h.move.z)
+  if n%2==1 then table.insert(lines,row..&quot;.  &quot;..str) else lines[#lines]=lines[#lines]..&quot;    &quot;..str end
  end
- local first=math.max(1,#lines-15); moves.Text=table.concat(lines,"\n",first,#lines)
+ local first=math.max(1,#lines-15); moves.Text=table.concat(lines,&quot;\n&quot;,first,#lines)
 end
 render=function() paint(); if updateHUD then updateHUD() end; updateAnalysis() end
 local function onRemote(kind,a,z,promo)
- if kind=="invite" then
-  local p=popup("CHESS CHALLENGE",tostring(a).." invited you to an unrated game")
-  button(p,"Accept",30,125,230,58,function() closeModal(); remote:FireServer("accept") end,C(65,98,44),23)
-  button(p,"Decline",280,125,230,58,function() closeModal(); remote:FireServer("decline") end,panel,23)
- elseif kind=="start" then
-  closeModal(); searching=false; mode="online"; onlineColor=a; flip=a==-1; side=1; b=start(); rights=newRights(); ep=nil
+ if kind==&quot;invite&quot; then
+  local p=popup(&quot;CHESS CHALLENGE&quot;,tostring(a)..&quot; invited you to an unrated game&quot;)
+  button(p,&quot;Accept&quot;,30,125,230,58,function() closeModal(); remote:FireServer(&quot;accept&quot;) end,C(65,98,44),23)
+  button(p,&quot;Decline&quot;,280,125,230,58,function() closeModal(); remote:FireServer(&quot;decline&quot;) end,panel,23)
+ elseif kind==&quot;start&quot; then
+  closeModal(); searching=false; mode=&quot;online&quot;; onlineColor=a; flip=a==-1; side=1; b=start(); rights=newRights(); ep=nil
   cinemaReset(); selected=nil; last=nil; history={}; gameFinished=false; clocks={z,z}; render()
- elseif kind=="move" and mode=="online" then
+ elseif kind==&quot;move&quot; and mode==&quot;online&quot; then
   for _,m in ipairs(legal(b,side,rights,ep)) do if m.a==a and m.z==z then
    m.promo=promo; local before=b; local p=b[a]; local capture=b[z]~=0 or m.ep
    table.insert(history,{b=copy(b),side=side,rights=rights,ep=ep,move=m})
@@ -2159,40 +1953,40 @@ local function onRemote(kind,a,z,promo)
    cinemaMove(before,m,p,b,side,rights,ep)
    render(); animateMove(m,p,capture); break
   end end
- elseif kind=="queueError" then
-  reset("home"); local p=popup("MATCHMAKING",tostring(a)); button(p,"Close",30,130,200,50,closeModal,panel,23)
- elseif kind=="drawOffer" then
-  local p=popup("DRAW OFFER","Your opponent offers a draw.")
-  button(p,"Accept",30,130,220,55,function() closeModal(); remote:FireServer("draw") end,panel,23)
-  button(p,"Decline",270,130,220,55,closeModal,panel,23)
- elseif kind=="clock" and mode=="online" then clocks={a,z}; updateHUD()
- elseif kind=="end" then
-  mode="review"; searching=false; gameFinished=true
-  task.spawn(function() request("load"); updateHUD() end)
-  local message=tostring(a); local winner=message:find("White wins",1,true) and 1 or message:find("Black wins",1,true) and -1 or 0
+ elseif kind==&quot;queueError&quot; then
+  reset(&quot;home&quot;); local p=popup(&quot;MATCHMAKING&quot;,tostring(a)); button(p,&quot;Close&quot;,30,130,200,50,closeModal,panel,23)
+ elseif kind==&quot;drawOffer&quot; then
+  local p=popup(&quot;DRAW OFFER&quot;,&quot;Your opponent offers a draw.&quot;)
+  button(p,&quot;Accept&quot;,30,130,220,55,function() closeModal(); remote:FireServer(&quot;draw&quot;) end,panel,23)
+  button(p,&quot;Decline&quot;,270,130,220,55,closeModal,panel,23)
+ elseif kind==&quot;clock&quot; and mode==&quot;online&quot; then clocks={a,z}; updateHUD()
+ elseif kind==&quot;end&quot; then
+  mode=&quot;review&quot;; searching=false; gameFinished=true
+  task.spawn(function() request(&quot;load&quot;); updateHUD() end)
+  local message=tostring(a); local winner=message:find(&quot;White wins&quot;,1,true) and 1 or message:find(&quot;Black wins&quot;,1,true) and -1 or 0
   cinemaFinish(winner,function()
-   local p=popup("MATCH ENDED","Match result")
+   local p=popup(&quot;MATCH ENDED&quot;,&quot;Match result&quot;)
    txt(p,message,30,115,800,65,27,white,23)
-   button(p,"Main menu",30,215,250,55,function() reset("home") end,C(65,98,44),23)
-   button(p,"Review board",300,215,250,55,closeModal,panel,23)
+   button(p,&quot;Main menu&quot;,30,215,250,55,function() reset(&quot;home&quot;) end,C(65,98,44),23)
+   button(p,&quot;Review board&quot;,300,215,250,55,closeModal,panel,23)
   end)
  end
 end
 render()
-task.delay(1.15,function() finishLoading("Ready — welcome to Vesper Chess") end)
+task.delay(1.15,function() finishLoading(&quot;Ready — welcome to Vesper Chess&quot;) end)
 task.spawn(function()
- remote=remote or RS:WaitForChild("VesperMatch",30)
+ remote=remote or RS:WaitForChild(&quot;VesperMatch&quot;,30)
  if remote then remote.OnClientEvent:Connect(onRemote) end
- profileRemote=profileRemote or RS:WaitForChild("VesperProfile",30)
- if profileRemote and request("load") then
+ profileRemote=profileRemote or RS:WaitForChild(&quot;VesperProfile&quot;,30)
+ if profileRemote and request(&quot;load&quot;) then
   editStyle=profile.cinema or 2; selectTrack(profile.track or 1,false); render()
  end
- if remote then remote:FireServer("sync") end
+ if remote then remote:FireServer(&quot;sync&quot;) end
 end)
 if audioId&gt;0 then
  task.spawn(function()
-  local ok=pcall(function() game:GetService("ContentProvider"):PreloadAsync({sound}) end)
-  if ok then musicStatus="Audio preloaded" else musicStatus="Audio will load when Play Phonk is pressed" end
+  local ok=pcall(function() game:GetService(&quot;ContentProvider&quot;):PreloadAsync({sound}) end)
+  if ok then musicStatus=&quot;Audio preloaded&quot; else musicStatus=&quot;Audio will load when Play Phonk is pressed&quot; end
  end)
 end
 Run.RenderStepped:Connect(function(dt)
@@ -2209,7 +2003,7 @@ Run.RenderStepped:Connect(function(dt)
  for n,ring in ipairs(vortexRings) do
   local direction=n%2==0 and -1 or 1
   ring.Rotation=(ring.Rotation+dt*(direction*(9+n*5)))%360
-  local outline=ring:FindFirstChildOfClass("UIStroke")
+  local outline=ring:FindFirstChildOfClass(&quot;UIStroke&quot;)
   if outline then
    outline.Transparency=.76-pulse*.12-(n==1 and .06 or 0)
    outline.Thickness=(n==1 and 2.2 or 1.25)+pulse*(n==1 and 1.25 or .45)
