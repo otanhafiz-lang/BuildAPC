@@ -215,7 +215,7 @@ local function today() return os.date("!%Y-%m-%d") end
 local function dayGoals() return {games=0,captures=0,checks=0,wins=0,bots=0,claimed={}} end
 local function freshProfile()
  return {coins=100,elo=1200,owned={1,4,7,10},board=1,trail=1,burst=1,entrance=1,
-  cinema=2,track=1,favorites={},favRewards={},studiedOpenings={},activeOpening=0,day="",daily=dayGoals(),mastery={0,0,0,0,0,0}}
+  cinema=2,finisher=1,track=1,favorites={},favRewards={},studiedOpenings={},activeOpening=0,day="",daily=dayGoals(),mastery={0,0,0,0,0,0}}
 end
 local function loadProfile(p)
  if profiles[p] then return profiles[p] end
@@ -315,6 +315,10 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    q.studiedOpenings[tostring(a)]=true
   elseif action=="equipOpening" and type(a)=="number" and a%1==0 and a&gt;=0 and a&lt;=32 then
    if a==0 or q.studiedOpenings[tostring(a)]==true then q.activeOpening=a end
+  elseif action=="finisher" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=5 then q.finisher=a
+  elseif action=="challengeClaim" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=4 then
+   local goals={{"bots",1,30},{"captures",3,40},{"checks",2,50},{"wins",1,75}}; local g=goals[a]; local key="meme"..a
+   if g and (q.daily[g[1]] or 0)&gt;=g[2] and not q.daily.claimed[key] then q.daily.claimed[key]=true; q.coins+=g[3] end
   elseif action=="leaderboard" then
   if rankCache and os.clock()-rankCache.at&lt;60 then return rankCache.rows end
   local rows={}
@@ -581,7 +585,9 @@ event.OnServerEvent:Connect(function(p,action,a,z,promo)
   if type(profile.activeOpening)~="number" or profile.activeOpening&lt;1 or profile.activeOpening&gt;9 then return end
   if type(a)~="number" or type(z)~="number" or a&lt;1 or a&gt;64 or z&lt;1 or z&gt;64 or a==z then return end
   local piece=m.board[a]
-  if piece==0 or (piece&gt;0 and m.side~=1) or (piece&lt;0 and m.side~=-1) or math.abs(piece)==6 or m.board[z]~=0 then return end
+  if piece==0 or (piece&gt;0 and m.side~=1) or (piece&lt;0 and m.side~=-1) or m.board[z]~=0 then return end
+  local allowed=({[1]={1,2,3,4,5},[2]={4},[3]={1},[4]={2},[5]={3},[6]={3,4},[7]={5},[8]={6},[9]={1,2,3,4,5}})[profile.activeOpening]
+  if not allowed or not table.find(allowed,math.abs(piece)) then return end
   if math.abs(piece)==1 and (z&lt;=8 or z&gt;=57) then return end
   local special={a=a,z=z}
   local moved=engine.apply(m.board,special)
@@ -1014,7 +1020,7 @@ local sound=Instance.new("Sound"); sound.Name="VesperOriginal"; sound.Looped=tru
 local audioId=100858281238339 -- Replace with the uploaded Vesper Original audio asset ID.
 if audioId&gt;0 then sound.SoundId="rbxassetid://"..audioId end
 sound.Parent=game:GetService("SoundService")
-local profile={coins=100,shards=0,equipped={1,2},board=1,trail=1,burst=1,entrance=1,mastery={0,0,0,0,0,0},daily={games=0,captures=0,checks=0,wins=0,bots=0,claimed={}},elo=1200,favorites={},owned={1,4,7,10},studiedOpenings={},activeOpening=0}
+local profile={coins=100,shards=0,equipped={1,2},board=1,trail=1,burst=1,entrance=1,finisher=1,mastery={0,0,0,0,0,0},daily={games=0,captures=0,checks=0,wins=0,bots=0,claimed={}},elo=1200,favorites={},owned={1,4,7,10},studiedOpenings={},activeOpening=0}
 local function request(action,...)
  if not profileRemote then return false end
  local ok,v=pcall(function(...) return profileRemote:InvokeServer(action,...) end,...)
@@ -1206,8 +1212,9 @@ local function editFilm(title,subtitle,col,square,ending,clip)
   flash.BackgroundTransparency=.5; anim(flash,.3,{BackgroundTransparency=1})
   addRing(layer,x,y,190,col,.55)
   if full then
-   for n=1,18 do
-    local angle=n*math.pi*2/18; local radius=48+(n%4)*15
+   local sparkCount=({18,24,16,12,30})[profile.finisher or 1] or 18
+   for n=1,sparkCount do
+    local angle=n*math.pi*2/sparkCount; local radius=48+(n%4)*15
     local spark=box(layer,UDim2.fromOffset(5+n%3,5+n%3),UDim2.fromOffset(x-3,y-3),col,35)
     corner(spark,5)
     anim(spark,.55,{Position=UDim2.fromOffset(x+math.cos(angle)*radius,y+math.sin(angle)*radius),BackgroundTransparency=1})
@@ -1288,9 +1295,11 @@ local function cinemaMove(before,m,p,after,nextSide,nextR,nextE)
  return title
 end
 local function cinemaFinish(winner,callback)
- local col=winner==1 and lime or winner==-1 and pink or cyan
+ local finishColors={violet,cyan,pink,lime,C(255,184,76)}
+ local finishNames={"Violet Shockwave","Neon Pulse","Crimson Rift","Solar Burst","Golden Finale"}
+ local col=finishColors[profile.finisher or 1] or violet
  local title=winner==1 and "WHITE WINS" or winner==-1 and "BLACK WINS" or "DRAW"
- local sub=winner==0 and "Match drawn" or "Final move"
+ local sub=(winner==0 and "Match drawn" or "Final move").."  /  "..(finishNames[profile.finisher or 1] or finishNames[1])
  editFilm(title,sub,col,last and last.z or nil,true)
  local generation=filmGeneration
  task.delay(editStyle==0 and .05 or 2.35,function()
@@ -1384,12 +1393,23 @@ local function afterMove()
   end)
  end
 end
+local abilityRules={
+ [1]={name="STRANGE WARP",pieces={1,2,3,4,5},power="Warp any one non-king piece to an empty square."},
+ [2]={name="ROYAL ROOK",pieces={4},power="Only a rook may be relocated — the royal decree."},
+ [3]={name="WALL BREAKER",pieces={1},power="Relocate one pawn, but never onto a promotion rank."},
+ [4]={name="KHAN'S CAVALRY",pieces={2},power="A knight may appear on any empty square."},
+ [5]={name="DUELIST'S BISHOP",pieces={3},power="Relocate one bishop through the chaos."},
+ [6]={name="SUVOROV'S MANEUVER",pieces={3,4},power="Choose a bishop or rook for redeployment."},
+ [7]={name="IMPERIAL QUEEN",pieces={5},power="The queen gets one impossible reposition."},
+ [8]={name="KING'S DUEL",pieces={6},power="Relocate the king once, but its destination must be safe."},
+ [9]={name="TOURNAMENT WILD",pieces={1,2,3,4,5},power="Any non-king piece can make one wild reposition."},
+}
 performAbility=function(a,z)
- if abilityUsed or not profile.activeOpening or profile.activeOpening&lt;1 or a==z then return false end
+ if abilityUsed or not profile.activeOpening or profile.activeOpening<1 or a==z then return false end
  if mode=="bot" and side==-1 then return false end
- local piece=b[a]
- if piece==0 or sign(piece)~=side or math.abs(piece)==6 or b[z]~=0 then return false end
- if math.abs(piece)==1 and (z&lt;=8 or z&gt;=57) then return false end
+ local piece=b[a]; local rule=abilityRules[profile.activeOpening]
+ if not rule or piece==0 or sign(piece)~=side or not table.find(rule.pieces,math.abs(piece)) or b[z]~=0 then return false end
+ if math.abs(piece)==1 and (z<=8 or z>=57) then return false end
  local special={a=a,z=z}
  local moved=apply(b,special)
  if check(moved,side) then return false end
@@ -1458,7 +1478,8 @@ UIS.InputEnded:Connect(function(input)
  if modal or busy or not dest then return end
  if abilityArmed then
   if not abilitySource then
-   if sign(b[dest])==side and math.abs(b[dest])~=6 then abilitySource=dest; selected=dest; render() end
+   local rule=abilityRules[profile.activeOpening]
+   if rule and sign(b[dest])==side and table.find(rule.pieces,math.abs(b[dest])) then abilitySource=dest; selected=dest; render() end
   else
    local from=abilitySource; abilityArmed=false; abilitySource=nil
    if performAbility then performAbility(from,dest) end
@@ -1911,7 +1932,8 @@ updateHUD=function()
  local home=mode=="home" or searching
  homePanel.Visible=home; hud.Visible=not home
  abilityButton.Visible=not home and profile.activeOpening~=nil and profile.activeOpening&gt;0
- abilityButton.Text=abilityUsed and "MEME ABILITY · USED" or (abilityArmed and (abilitySource and "CHOOSE EMPTY SQUARE" or "CHOOSE YOUR PIECE") or "MEME ABILITY · WARP ONE PIECE")
+ local rule=abilityRules[profile.activeOpening]
+ abilityButton.Text=abilityUsed and "MEME ABILITY · USED" or (abilityArmed and (abilitySource and "CHOOSE EMPTY SQUARE" or "CHOOSE YOUR PIECE") or (rule and rule.name or "MEME ABILITY"))
  abilityButton.BackgroundColor3=abilityUsed and C(65,61,72) or C(91,58,125)
  rating.Text="RATING\n"..tostring(profile.elo or 1200).." ELO"
  turn.Text=(side==1 and "White" or "Black").." to move"..(check(b,side) and "  •  Check" or "")
