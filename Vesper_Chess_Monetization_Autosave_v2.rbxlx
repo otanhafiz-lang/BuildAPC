@@ -1654,25 +1654,20 @@ showDaily=function()
  button(p,"Open phonk player",30,480,250,55,musicMenu,panel,23)
 end
 
--- Opening Codex: curated meme lines plus three Vesper-original historical jokes.
+-- Opening Codex: meme openings only, plus three Vesper-original joke openings.
 local openingCatalog={
  {name="Bongcloud Attack",tag="INTERNET CLASSIC",desc="The king walks out on move two. The original chess internet joke.",moves="1. e4 e5  2. Ke2",note="A famous meme opening, not a sound strategic choice."},
  {name="Double Bongcloud",tag="INTERNET CLASSIC",desc="Both players agree to move their kings early. Mutual chaos.",moves="1. e4 e5  2. Ke2 Ke7",note="A mirror version of the Bongcloud."},
  {name="Mega Bongcloud",tag="EXTREME MEME",desc="The king goes on an absurd sightseeing tour while the pieces wait.",moves="1. f3 d5  2. Kf2",note="Internet meme variation; the continuation is not fixed."},
- {name="The Cow",tag="VIRAL CREATOR OPENING",desc="A compact setup popularized by WFM Anna Cramling and spread through chess videos.",moves="1. e3 d5  2. d3 e5  3. Ne2 Nc6  4. Nd2 Nf6  5. Nb3 Bd6  6. Ng3",note="The Cow is a setup, so move order and opponent replies vary."},
- {name="Sodium Attack",tag="MATH MEME",desc="The knight starts on the edge of the board. The name is a chemistry joke.",moves="1. Na3",note="Also known as the Durkin Opening."},
- {name="Ammonia Attack",tag="MATH MEME",desc="The other knight heads to the h-file. A classic odd-opening joke.",moves="1. Nh3",note="Also known as the Amar Opening."},
- {name="Potato Opening",tag="COMMUNITY MEME",desc="Develop a knight, then push the a-pawn for absolutely potato energy.",moves="1. Nf3 d5  2. a4",note="A meme setup; there is no single forced continuation."},
- {name="Halloween Gambit",tag="VIRAL GAMBIT",desc="White sacrifices a knight to unleash a swarm of central pawns.",moves="1. e4 e5  2. Nf3 Nc6  3. Nc3 Nf6  4. Nxe5",note="A real gambit that became popular in online chess videos."},
- {name="Fool's Mate",tag="INTERNET CLASSIC",desc="The fastest possible checkmate pattern, when White makes two terrible pawn moves.",moves="1. f3 e5  2. g4 Qh4#",note="This is a mating trap demonstration, not a normal opening recommendation."},
- {name="Coca-Cola Gambit",tag="VIDEO MEME",desc="A deliberately silly named line from meme-opening compilations.",moves="No single canonical move order",note="The name is used as a meme label; treat it as a fun setup challenge, not established theory."},
+ {name="The Cow",tag="VIRAL CREATOR MEME",desc="A compact setup popularized by WFM Anna Cramling and spread through chess videos.",moves="1. e3 d5  2. d3 e5  3. Ne2 Nc6  4. Nd2 Nf6  5. Nb3 Bd6  6. Ng3",note="The Cow is a setup, so move order and opponent replies vary."},
+ {name="Coca-Cola Gambit",tag="VIDEO MEME",desc="A deliberately silly named line from meme-opening compilations.",moves="No single canonical move order",note="A meme label; treat it as a fun setup challenge, not established theory."},
  {name="Monkey's Bum",tag="VIDEO MEME",desc="A ridiculous-sounding opening name that appears in chess meme videos.",moves="No single canonical move order",note="Included for the meme name; exact move orders vary between creators."},
  {name="ICBM Gambit",tag="VIDEO MEME",desc="A flashy online-chess trap name that became a meme in short-form chess content.",moves="No single canonical move order",note="A meme/trap label, not a guaranteed tactic. Learn the idea rather than memorizing a forced line."},
  {name="Brandon Jacobson Gambit",tag="CREATOR MEME",desc="A surprising rook-sacrifice idea associated with Brandon Jacobson and viral chess discussions.",moves="No single canonical move order",note="A named meme idea; the actual line depends on the position and opponent."},
  {name="Knights in a Meadow",tag="COMMUNITY MEME",desc="A deliberately goofy knight setup, featured in meme-opening lists.",moves="No single canonical move order",note="A meme setup rather than a single official opening sequence."},
- {name="Pushkin's Duel",tag="VESPER ORIGINAL",desc="A Vesper-made literary meme opening: the queen steps forward, then has to dodge a pawn challenge.",moves="1. e4 e5  2. Qh5 Nc6  3. Bc4 g6  4. Qf3",note="Original Vesper joke name, not a historically documented chess opening."},
- {name="Peter I's Imperial Advance",tag="VESPER ORIGINAL",desc="A Vesper-made imperial-themed setup: central pawn, knight development, then bishop out.",moves="1. d4 d5  2. Nc3 Nf6  3. Bf4",note="Original Vesper joke name inspired by Peter the Great."},
- {name="Genghis Khan's Steppe Charge",tag="VESPER ORIGINAL",desc="A Vesper-made name for a fast-expanding Sicilian setup.",moves="1. e4 c5  2. Nf3 d6  3. d4 cxd4  4. Nxd4 Nf6  5. Nc3 a6",note="Original Vesper joke name for a Najdorf-style setup."},
+ {name="Pushkin's Duel",tag="VESPER ORIGINAL MEME",desc="A Vesper-made literary meme opening: the queen steps forward, then has to dodge a pawn challenge.",moves="1. e4 e5  2. Qh5 Nc6  3. Bc4 g6  4. Qf3",note="Original Vesper joke name, not a historically documented chess opening."},
+ {name="Peter I's Imperial Advance",tag="VESPER ORIGINAL MEME",desc="A Vesper-made imperial-themed setup: central pawn, knight development, then bishop out.",moves="1. d4 d5  2. Nc3 Nf6  3. Bf4",note="Original Vesper joke name inspired by Peter the Great."},
+ {name="Genghis Khan's Steppe Charge",tag="VESPER ORIGINAL MEME",desc="A Vesper-made name for a fast-expanding Sicilian setup.",moves="1. e4 c5  2. Nf3 d6  3. d4 cxd4  4. Nxd4 Nf6  5. Nc3 a6",note="Original Vesper joke name for a Najdorf-style setup."},
 }
 local showCodex,showOpeningGuide
 local function openingStudied(id)
@@ -1822,7 +1817,7 @@ end,2)
 card(homePanel,"Play a bot","Eight target ratings",0,349,310,105,C(47,72,137),showModes,6)
 card(homePanel,"Daily challenges","View today's goals",0,466,310,98,C(71,53,101),showDaily,3)
 button(homePanel,"Training room",0,580,310,54,showGuide,panel,4)
-button(homePanel,"OPENING CODEX  /  32 MEME LINES",0,640,310,48,showCodex,C(66,51,105),4)
+button(homePanel,"OPENING CODEX  /  12 MEME LINES",0,640,310,48,showCodex,C(66,51,105),4)
 local hud=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); hud.BackgroundTransparency=1
 txt(hud,"MATCH",8,5,300,45,28,lime,4,Enum.Font.GothamBlack)
 local turn=txt(hud,"",8,53,300,42,19,white,4)
