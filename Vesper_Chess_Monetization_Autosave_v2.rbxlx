@@ -348,7 +348,7 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
   q.lastRoll=id
   if owns(q,id) then q.coins+=20; q.lastDuplicate=true
   else table.insert(q.owned,id); q.lastDuplicate=false end
- elseif action=="finishBot" and type(a)=="table" and #a>=8 and #a<=300 and q.daily.bots<3 then
+ elseif action=="finishBot" and type(a)=="table" and #a>=8 and #a&lt;=300 and q.daily.bots&lt;3 then
   local b=engine.start(); local r=engine.rights(); local ep=nil; local side=1
   local valid=true; local captures,checks=0,0; local abilityUsed=false
   local abilityPieces=({[1]={1,2,3,4,5},[2]={4},[3]={1},[4]={2},[5]={3},[6]={3,4},[7]={5},[8]={6},[9]={1,2,3,4,5}})
@@ -356,8 +356,10 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    if type(step)~="table" then valid=false; break end
    local chosen
    if step[4]==true then
+    if type(step[1])~="number" or type(step[2])~="number" or step[1]%1~=0 or step[2]%1~=0 then valid=false; break end
     local kind=math.abs(b[step[1]] or 0); local allowed=abilityPieces[q.activeOpening or 0]
-    if abilityUsed or not allowed or not table.find(allowed,kind) or step[1]<1 or step[1]>64 or step[2]<1 or step[2]>64 or step[1]==step[2] or sign(b[step[1]])~=side or b[step[2]]~=0 or (kind==1 and (step[2]<=8 or step[2]>=57)) then
+    local source=(b[step[1]] or 0)*side
+    if abilityUsed or not allowed or not table.find(allowed,kind) or step[1]&lt;1 or step[1]&gt;64 or step[2]&lt;1 or step[2]&gt;64 or step[1]==step[2] or source&lt;=0 or b[step[2]]~=0 or (kind==1 and (step[2]&lt;=8 or step[2]&gt;=57)) then
      valid=false; break
     end
     chosen={a=step[1],z=step[2]}; abilityUsed=true
