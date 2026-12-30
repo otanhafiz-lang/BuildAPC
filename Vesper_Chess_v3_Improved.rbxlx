@@ -215,7 +215,7 @@ local function today() return os.date("!%Y-%m-%d") end
 local function dayGoals() return {games=0,captures=0,checks=0,wins=0,bots=0,claimed={}} end
 local function freshProfile()
  return {coins=100,elo=1200,owned={1,4,7,10},board=1,trail=1,burst=1,entrance=1,
-  cinema=2,track=1,favorites={},favRewards={},day="",daily=dayGoals(),mastery={0,0,0,0,0,0},streak=0,lastLoginDay="",loginClaimed=false,lastLoginReward=0}
+  cinema=2,track=1,favorites={},favRewards={},studiedOpenings={},activeOpening=0,day="",daily=dayGoals(),mastery={0,0,0,0,0,0},streak=0,lastLoginDay="",loginClaimed=false,lastLoginReward=0}
 end
 local function safeInteger(value,defaultValue,minimum,maximum)
  if type(value)~="number" or value~=value then return defaultValue end
@@ -230,6 +230,13 @@ local function normalizeProfile(q)
  q.entrance=safeInteger(q.entrance,1,1,3)
  q.cinema=safeInteger(q.cinema,2,0,2)
  q.track=safeInteger(q.track,1,1,30)
+  local studied={}
+  if type(q.studiedOpenings)=="table" then
+   for id=1,32 do if q.studiedOpenings[tostring(id)]==true then studied[tostring(id)]=true end end
+  end
+  q.studiedOpenings=studied
+  q.activeOpening=safeInteger(q.activeOpening,0,0,32)
+  if q.activeOpening&gt;0 and not studied[tostring(q.activeOpening)] then q.activeOpening=0 end
  local owned,seen={},{}
  for _,id in ipairs(type(q.owned)=="table" and q.owned or {1,4,7,10}) do
   if type(id)=="number" and id%1==0 and id&gt;=1 and id&lt;=12 and not seen[id] then
@@ -418,7 +425,11 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    local reward=rewards[q.streak or 1] or 25
    q.coins+=reward; q.loginClaimed=true; q.lastLoginReward=reward
   end
- elseif action=="leaderboard" then
+ elseif action=="studyOpening" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=32 then
+   q.studiedOpenings[tostring(a)]=true
+  elseif action=="equipOpening" and type(a)=="number" and a%1==0 and a&gt;=0 and a&lt;=32 then
+   if a==0 or q.studiedOpenings[tostring(a)]==true then q.activeOpening=a end
+  elseif action=="leaderboard" then
   if rankCache and os.clock()-rankCache.at&lt;60 then return rankCache.rows end
   local rows={}
   local ok,page=pcall(function() return rankStore:GetSortedAsync(false,20):GetCurrentPage() end)
@@ -1105,7 +1116,7 @@ local sound=Instance.new("Sound"); sound.Name="VesperOriginal"; sound.Looped=tru
 local audioId=100858281238339 -- Replace with the uploaded Vesper Original audio asset ID.
 if audioId&gt;0 then sound.SoundId="rbxassetid://"..audioId end
 sound.Parent=game:GetService("SoundService")
-local profile={coins=100,shards=0,equipped={1,2},board=1,trail=1,burst=1,entrance=1,mastery={0,0,0,0,0,0},daily={games=0,captures=0,checks=0,wins=0,bots=0,claimed={}},elo=1200,favorites={},owned={1,4,7,10}}
+local profile={coins=100,shards=0,equipped={1,2},board=1,trail=1,burst=1,entrance=1,mastery={0,0,0,0,0,0},daily={games=0,captures=0,checks=0,wins=0,bots=0,claimed={}},elo=1200,favorites={},owned={1,4,7,10},studiedOpenings={},activeOpening=0}
 local function request(action,...)
  if not profileRemote then return false end
  local ok,v=pcall(function(...) return profileRemote:InvokeServer(action,...) end,...)
@@ -1964,6 +1975,113 @@ showDaily=function()
  button(p,"Open phonk player",30,525,250,44,musicMenu,panel,23)
 end
 
+-- Opening Codex: curated meme lines plus three Vesper-original historical jokes.
+local openingCatalog={
+ {name="Bongcloud Attack",tag="CLASSIC MEME",desc="The king takes an early walk. Famous for style points, not sound strategy.",moves="1. e4 e5  2. Ke2",note="The signature meme line: White moves the king on move two."},
+ {name="Double Bongcloud",tag="CLASSIC MEME",desc="Both kings leave their starting squares early. Maximum mutual chaos.",moves="1. e4 e5  2. Ke2 Ke7",note="A playful mirror variation; both sides give up castling."},
+ {name="The Cow",tag="ANNA CRAMLING",desc="A flexible setup popularized by WFM Anna Cramling: build a compact formation before challenging the center.",moves="1. e3 d5  2. d3 e5  3. Ne2 Nc6  4. Nd2 Nf6  5. Nb3 Bd6  6. Ng3",note="The Cow is a setup, so Black's exact moves can vary."},
+ {name="Sodium Attack",tag="ODD OPENING",desc="The knight heads to the edge of the board. Its name is a chemistry notation joke.",moves="1. Na3",note="Also known as the Durkin Opening."},
+ {name="Ammonia Attack",tag="ODD OPENING",desc="The other knight takes the scenic route to the h-file.",moves="1. Nh3",note="Also known as the Amar Opening."},
+ {name="Barnes Opening",tag="ODD OPENING",desc="An unusual first move that weakens the king's cover instead of claiming the center.",moves="1. f3",note="A famous example of a move that looks harmless but has a real drawback."},
+ {name="Grob's Attack",tag="ODD OPENING",desc="A bold flank-pawn push that invites sharp play and leaves the king exposed.",moves="1. g4",note="Also called the Grob Opening."},
+ {name="Polish / Orangutan",tag="ODD OPENING",desc="The b-pawn charges forward immediately, creating an unusual flank setup.",moves="1. b4",note="A real named opening with a famously unusual look."},
+ {name="Ware Opening",tag="ODD OPENING",desc="The a-pawn advances on move one. A strange-looking flank opening.",moves="1. a4",note="Also called the Meadow Hay Opening."},
+ {name="Latvian Gambit",tag="VIRAL GAMBIT",desc="Black answers the king's pawn opening with an immediate counter-gambit.",moves="1. e4 e5  2. Nf3 f5",note="A sharp, risky line; the name is real chess opening theory."},
+ {name="Halloween Gambit",tag="VIRAL GAMBIT",desc="White gives up a knight for central pawns and attacking chances.",moves="1. e4 e5  2. Nf3 Nc6  3. Nc3 Nf6  4. Nxe5",note="A famous piece sacrifice from the Four Knights Game."},
+ {name="Englund Gambit",tag="VIRAL GAMBIT",desc="Black offers the e-pawn against 1.d4 to pull the game into unusual tactics.",moves="1. d4 e5  2. dxe5 Nc6  3. Nf3 Qe7",note="A tricky surprise line, but White can decline the complications."},
+ {name="Stafford Gambit",tag="VIRAL GAMBIT",desc="A sharp trap-based branch of the Petrov Defence that became popular in online chess videos.",moves="1. e4 e5  2. Nf3 Nf6  3. Nxe5 Nc6",note="Black sacrifices a pawn for fast development and tactical chances."},
+ {name="Jerome Gambit",tag="VIRAL GAMBIT",desc="White sacrifices a bishop on f7 to drag the king into the open.",moves="1. e4 e5  2. Nf3 Nc6  3. Bc4 Bc5  4. Bxf7+",note="A spectacular-looking but objectively dubious attacking try."},
+ {name="Fool's Mate",tag="MATE TRAP",desc="The fastest possible checkmate pattern. It only works if White makes two very weakening pawn moves.",moves="1. f3 e5  2. g4 Qh4#",note="This sample line ends in checkmate. It is a trap demonstration, not a reliable opening."},
+ {name="Hippopotamus Defence",tag="DEFENSIVE MEME",desc="Black builds a compact, flexible formation and waits for the right moment to challenge the center.",moves="1. e4 g6  2. d4 Bg7  3. Nc3 d6  4. Be3 e6  5. Qd2 Ne7  6. f3 Nd7",note="The setup is flexible; the exact move order can change."},
+ {name="Alien Gambit",tag="VIRAL GAMBIT",desc="A wild Caro-Kann sideline where White jumps into the position and grabs f7.",moves="1. e4 c6  2. d4 d5  3. Nc3 dxe4  4. Nxe4 Nf6  5. Ng5 h6  6. Nxf7",note="A tactical surprise line; Black has ways to defend accurately."},
+ {name="Martian Gambit",tag="VIRAL GAMBIT",desc="Another unusual Caro-Kann sideline with a knight leap toward e6.",moves="1. e4 c6  2. d4 d5  3. Nc3 dxe4  4. Nxe4 Bf5  5. Ng5 Bg6  6. Nf3 h6  7. Ne6",note="A sharp internet-famous sideline, not a forced win."},
+ {name="Blackburne Shilling Gambit",tag="TRAP LINE",desc="Black develops the knight to d4 and hopes White greedily grabs material.",moves="1. e4 e5  2. Nf3 Nc6  3. Bc4 Nd4",note="A trap line: the opponent can simply avoid the bait."},
+ {name="Damiano Defence",tag="ODD DEFENCE",desc="Black advances the f-pawn early, weakening the king but setting a trap idea.",moves="1. e4 e5  2. Nf3 f6",note="A very risky defence; included for its meme reputation."},
+ {name="Elephant Gambit",tag="ODD GAMBIT",desc="Black challenges the center immediately with the d-pawn after 1.e4 e5.",moves="1. e4 e5  2. Nf3 d5",note="An old counter-gambit with a surprising name."},
+ {name="From's Gambit",tag="ODD GAMBIT",desc="Black answers Bird's Opening with an immediate central pawn offer.",moves="1. f4 e5",note="A real gambit that can lead to sharp play."},
+ {name="Hillbilly Attack",tag="ODD ATTACK",desc="White develops the bishop early against the Caro-Kann structure.",moves="1. e4 c6  2. Bc4",note="An unusual but playable surprise line."},
+ {name="Cabbage Attack",tag="COMMUNITY MEME",desc="A slow, oddly shaped pawn-and-bishop setup that looks like it was assembled at random.",moves="1. c3 e5  2. a3 d5  3. b3 Nf6  4. Bb2 Nc6  5. a4 Bd6  6. g3 O-O  7. e3",note="A quirky setup line; the move order is one sample."},
+ {name="Potato Opening",tag="COMMUNITY MEME",desc="The knight develops, then the a-pawn advances for no obvious central reason.",moves="1. Nf3 d5  2. a4",note="A playful name for a deliberately odd setup."},
+ {name="Creepy Crawly Formation",tag="COMMUNITY MEME",desc="A slow flank setup with a3 and h3, letting the opponent occupy the center.",moves="1. a3 g6  2. h3 Bg7",note="A joke formation built from quiet pawn moves."},
+ {name="Krazy Kat",tag="COMMUNITY MEME",desc="The knight hops to h3 and then retreats to f2 after the center opens.",moves="1. Nh3 e5  2. f3 d5  3. Nf2",note="An eccentric knight route from an old offbeat line."},
+ {name="Paris Gambit",tag="COMMUNITY MEME",desc="A bizarre sequence where Black's bishop captures the knight on h3 and White recaptures.",moves="1. Nh3 d5  2. g3 e5  3. f4 Bxh3  4. Bxh3 exf4",note="An unusual tactical line; shown as a curiosity, not a recommendation."},
+ {name="Scholar's Mate Rush",tag="CLASSIC TRAP",desc="The queen and bishop target f7 in a quick mating attack.",moves="1. e4 e5  2. Bc4 Nc6  3. Qh5 Nf6  4. Qxf7#",note="The classic quick-mate pattern only works if Black misses the defence."},
+ {name="Pushkin's Duel",tag="VESPER ORIGINAL",desc="A Vesper-made literary meme opening: the queen steps forward, then has to dodge a pawn challenge.",moves="1. e4 e5  2. Qh5 Nc6  3. Bc4 g6  4. Qf3",note="Original Vesper joke name. It is not a historically documented chess opening."},
+ {name="Peter I's Imperial Advance",tag="VESPER ORIGINAL",desc="A Vesper-made imperial-themed setup: central pawn, knight development, then bishop out.",moves="1. d4 d5  2. Nc3 Nf6  3. Bf4",note="Original Vesper joke name, inspired by Peter the Great; not an official opening name."},
+ {name="Genghis Khan's Steppe Charge",tag="VESPER ORIGINAL",desc="A Vesper-made name for a fast, expanding Sicilian setup with ...a6.",moves="1. e4 c5  2. Nf3 d6  3. d4 cxd4  4. Nxd4 Nf6  5. Nc3 a6",note="Original Vesper joke name for a Najdorf-style setup; not an official historical opening name."},
+}
+local showCodex,showOpeningGuide
+local function openingStudied(id)
+ return type(profile.studiedOpenings)=="table" and profile.studiedOpenings[tostring(id)]==true
+end
+local openingPage=1
+showOpeningGuide=function()
+ local id=profile.activeOpening or 0
+ local item=openingCatalog[id]
+ if not item then showCodex(); return end
+ local p=popup("OPENING GUIDE",item.name.."  /  Follow the line while the opponent allows it")
+ txt(p,item.desc,30,112,820,55,18,white,23)
+ txt(p,"SAMPLE LINE",30,183,820,25,13,cyan,23)
+ txt(p,item.moves,30,215,820,150,23,lime,23,Enum.Font.GothamBlack)
+ txt(p,"This is a reference line, not a forced script. Your opponent may choose a different legal reply.",30,375,820,50,15,muted,23)
+ button(p,"OPEN CODEX",30,485,220,48,showCodex,panel,23)
+ button(p,"CLOSE",270,485,180,48,closeModal,panel,23)
+end
+local function showOpeningDetail(id)
+ local item=openingCatalog[id]
+ if not item then return end
+ local p=popup(item.name,string.upper(item.tag).."  /  "..(openingStudied(id) and "STUDIED" or "NOT STUDIED"))
+ txt(p,item.desc,30,110,820,58,18,white,23)
+ txt(p,"SAMPLE LINE",30,180,820,25,13,cyan,23)
+ txt(p,item.moves,30,214,820,135,23,lime,23,Enum.Font.GothamBlack)
+ txt(p,item.note,30,355,820,48,14,muted,23)
+ if not openingStudied(id) then
+  button(p,"STUDY THIS OPENING",30,430,250,58,function()
+   if request("studyOpening",id) then showOpeningDetail(id) end
+  end,C(67,91,49),23)
+ else
+  button(p,"EQUIP",30,430,190,58,function()
+   if request("equipOpening",id) then showOpeningDetail(id) end
+  end,C(67,91,49),23)
+  button(p,"USE IN BOT MATCH",230,430,250,58,function()
+   if request("equipOpening",id) then
+    closeModal(); begin("bot",2); task.delay(.25,showOpeningGuide)
+   end
+  end,C(54,71,125),23)
+ end
+ if profile.activeOpening==id then
+  button(p,"EQUIPPED ✓",490,430,190,58,showOpeningGuide,C(68,52,100),23)
+ end
+ button(p,"BACK TO BOOK",30,515,220,45,showCodex,panel,23)
+end
+showCodex=function()
+ local pages=math.ceil(#openingCatalog/6)
+ local equipped=openingCatalog[profile.activeOpening or 0]
+ local p=popup("OPENING CODEX","Study a meme opening, then equip one for your next games.")
+ txt(p,"EQUIPPED: "..(equipped and equipped.name or "NONE"),30,105,820,25,14,lime,23)
+ for slot=1,6 do
+  local id=(openingPage-1)*6+slot
+  local item=openingCatalog[id]
+  if item then
+   local x=30+((slot-1)%2)*420
+   local y=145+math.floor((slot-1)/2)*112
+   local state=openingStudied(id) and "STUDIED" or "NEW"
+   if profile.activeOpening==id then state="EQUIPPED" end
+   card(p,item.name,item.tag.."  /  "..state,x,y,400,98,
+    profile.activeOpening==id and C(73,65,115) or C(43+(id%3)*8,42,78+(id%4)*8),
+    function() showOpeningDetail(id) end)
+  end
+ end
+ button(p,"‹ PREVIOUS",30,490,190,45,function()
+  openingPage=math.max(1,openingPage-1); showCodex()
+ end,panel,23)
+ txt(p,"PAGE "..openingPage.." / "..pages,235,490,170,45,15,muted,23)
+ button(p,"NEXT ›",420,490,190,45,function()
+  openingPage=math.min(pages,openingPage+1); showCodex()
+ end,panel,23)
+ button(p,"CLOSE",630,490,190,45,closeModal,panel,23)
+end
+
 local rail=box(stage,UDim2.fromOffset(166,710),UDim2.fromOffset(8,5),ink,3); rail.BackgroundTransparency=1
 txt(rail,"VESPER",8,6,155,43,30,lime,4,Enum.Font.GothamBlack)
 txt(rail,"CHESS",8,42,155,34,25,white,4,Enum.Font.GothamBlack)
@@ -2048,6 +2166,7 @@ end,2)
 card(homePanel,"Play a bot","Eight target ratings",0,349,310,105,C(47,72,137),showModes,6)
 card(homePanel,"Daily challenges","View today's goals",0,466,310,98,C(71,53,101),showDaily,3)
 button(homePanel,"Training room",0,580,310,54,showGuide,panel,4)
+button(homePanel,"OPENING CODEX  /  32 MEME LINES",0,640,310,48,showCodex,C(66,51,105),4)
 local hud=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); hud.BackgroundTransparency=1
 txt(hud,"MATCH",8,5,300,45,28,lime,4,Enum.Font.GothamBlack)
 local turn=txt(hud,"",8,53,300,42,19,white,4)
@@ -2055,7 +2174,8 @@ local clockText=txt(hud,"",8,99,300,42,23,cyan,4)
 local whitePlayerLabel=txt(hud,"WHITE  ·  "..player.DisplayName,8,143,300,22,12,cyan,4,Enum.Font.GothamBold)
 local blackPlayerLabel=txt(hud,"BLACK",8,166,300,22,12,pink,4,Enum.Font.GothamBold)
 local moves=txt(hud,"",8,198,295,312,16,muted,4,Enum.Font.GothamMedium); moves.TextYAlignment=Enum.TextYAlignment.Top
-button(hud,"New game",0,535,145,48,function()
+button(hud,"OPENING GUIDE",0,480,310,42,showOpeningGuide,C(66,51,105),4)
+  button(hud,"New game",0,535,145,48,function()
  local p=popup("NEW GAME","Leave the current game and return to the main menu?")
  button(p,"Return to menu",30,125,250,55,function() reset("home") end,C(75,101,46),23)
  button(p,"Continue game",300,125,250,55,closeModal,panel,23)
