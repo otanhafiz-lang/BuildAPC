@@ -1785,7 +1785,7 @@ showInventory=function()
  button(p,"OPEN STYLE SHOP",590,528,265,52,showShop,C(72,48,112),23)
 end
 local function promptDeveloperProduct(productId)
- if type(productId)~="number" or productId<=0 then
+ if type(productId)~="number" or productId&lt;=0 then
   warn("Vesper Market: invalid developer product ID",productId)
   return
  end
