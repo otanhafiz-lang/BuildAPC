@@ -1381,7 +1381,7 @@ local function result()
  gameFinished=true
  if mode=="bot" and #history&gt;=8 then
   local moves={}; for _,h in ipairs(history) do moves[#moves+1]={h.move.a,h.move.z,h.move.promo or 5,h.ability==true} end
-  task.spawn(function() request("finishBot",moves) end)
+  task.spawn(function() request("finishBot",moves); request("load") end)
  end
  local mate=check(b,side)
  cinemaFinish(mate and -side or 0,function()
