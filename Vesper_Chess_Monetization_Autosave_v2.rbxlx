@@ -590,6 +590,7 @@ event.OnServerEvent:Connect(function(p,action,a,z,promo)
   if remain&lt;=0 then finish(m,3-slot,"Time"); return end
   m.board=moved; m.rights=engine.nextRights(m.rights,special,piece); m.ep=nil
   m.side=-m.side; m.plies+=1; m.abilityUsed[slot]=true
+  m.half=(math.abs(piece)==1) and 0 or (m.half or 0)+1
   m.moveLog[#m.moveLog+1]={a=a,z=z,promo=5,ability=true,slot=slot}
   if engine.check(m.board,m.side) then m.stats[slot].checks+=1 end
   m.clocks[slot]=remain+m.inc; m.stamp=now; m.drawFrom=nil
