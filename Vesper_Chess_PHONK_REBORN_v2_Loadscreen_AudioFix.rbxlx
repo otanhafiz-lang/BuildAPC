@@ -235,17 +235,20 @@ local function loadProfile(p)
  if loading[p] then repeat task.wait() until not loading[p]; return profiles[p] end
  loading[p]=true
  local q=freshProfile(); local key=&quot;u&quot;..p.UserId
- local ok,data=pcall(function() return collection:GetAsync(key) end)
+ local ok,data=false,nil
+ if collection then ok,data=pcall(function() return collection:GetAsync(key) end) end
  if ok and type(data)==&quot;table&quot; then
   for k,v in pairs(data) do if q[k]~=nil then q[k]=v end end
  elseif ok and data==nil then
-  local a,old=pcall(function() return oldCollection:GetAsync(key) end)
+  local a,old=false,nil
+  if oldCollection then a,old=pcall(function() return oldCollection:GetAsync(key) end) end
   if a and type(old)==&quot;table&quot; then
    q.coins=old.coins or q.coins; q.mastery=old.mastery or q.mastery
    q.board=old.board or 1; q.trail=old.trail or 1; q.burst=old.burst or 1; q.cinema=old.cinema or 2
    for _,n in ipairs({q.board,3+q.trail,6+q.burst}) do if not table.find(q.owned,n) then table.insert(q.owned,n) end end
   end
-  local b,elo=pcall(function() return oldRatings:GetAsync(key) end)
+  local b,elo=false,nil
+  if oldRatings then b,elo=pcall(function() return oldRatings:GetAsync(key) end) end
   if b and type(elo)==&quot;number&quot; then q.elo=elo end
  end
  if q.day~=today() then
@@ -333,7 +336,8 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
  elseif action==&quot;leaderboard&quot; then
   if rankCache and os.clock()-rankCache.at&lt;60 then return rankCache.rows end
   local rows={}
-  local ok,page=pcall(function() return rankStore:GetSortedAsync(false,20):GetCurrentPage() end)
+  local ok,page=false,nil
+  if rankStore then ok,page=pcall(function() return rankStore:GetSortedAsync(false,20):GetCurrentPage() end) end
   if ok then
    for _,entry in ipairs(page) do
     local uid=tonumber(entry.key); local name=tostring(uid)
@@ -430,7 +434,8 @@ Marketplace.ProcessReceipt=function(receipt)
   while saving[buyer] do task.wait(.1) end
   saving[buyer]=true
   local ok,updated=pcall(function()
-   return collection:UpdateAsync(&quot;u&quot;..receipt.PlayerId,function(data)
+   if not collection then error(&quot;VesperCollectionV3 unavailable&quot;) end
+    return collection:UpdateAsync(&quot;u&quot;..receipt.PlayerId,function(data)
     data=data or freshProfile()
     data.processedReceipts=data.processedReceipts or {}
     if data.processedReceipts[receipt.PurchaseId] then return data end
@@ -499,7 +504,7 @@ local function finish(m,winner,reason,leaver)
   local delta=math.floor(32*(result-expected)+.5)
   qa.elo=math.max(100,qa.elo+delta); qb.elo=math.max(100,qb.elo-delta)
   for _,entry in ipairs({{a,qa},{b,qb}}) do task.spawn(function()
-   pcall(function() rankStore:SetAsync(tostring(entry[1].UserId),entry[2].elo) end)
+   if rankStore then pcall(function() rankStore:SetAsync(tostring(entry[1].UserId),entry[2].elo) end) end
   end) end
  end
  for i,p in ipairs(m.players) do
@@ -522,7 +527,7 @@ local function start(a,b,c,rated)
 end
 local function removeTicket(p)
  local w=waiting[p]; waiting[p]=nil; localQueue[p]=nil
- if w and not studio then
+ if w and not studio and queues then
   task.spawn(function() pcall(function() queues:UpdateAsync(w.control,function(list)
    local out={}; for _,e in ipairs(list or {}) do if e.token~=w.token then out[#out+1]=e end end
    return out
@@ -566,7 +571,7 @@ local function updateQueue(p,w)
  if not ok or waiting[p]~=w then return end
  for _,e in ipairs(list or {}) do if e.token==w.token and e.room then
   local ids={e.white,e.white==e.uid and e.other or e.uid}
-  local saved=pcall(function() rooms:SetAsync(e.room,{ids=ids,control=w.control},120) end)
+  local saved=rooms and pcall(function() rooms:SetAsync(e.room,{ids=ids,control=w.control},120) end) or false
   if not saved then return end
   local options=Instance.new(&quot;TeleportOptions&quot;); options.ReservedServerId=e.room
   options:SetTeleportData({room=e.room})
@@ -581,7 +586,8 @@ local function joined(p)
  if studio then return end
  local data=p:GetJoinData().TeleportData
  if type(data)~=&quot;table&quot; or type(data.room)~=&quot;string&quot; then return end
- local ok,room=pcall(function() return rooms:GetAsync(data.room) end)
+ local ok,room=false,nil
+  if rooms then ok,room=pcall(function() return rooms:GetAsync(data.room) end) end
  if not ok or not room or not table.find(room.ids,p.UserId) then return end
  local c=findControl(room.control); if not c then return end
  arrivals[data.room]=arrivals[data.room] or {}
