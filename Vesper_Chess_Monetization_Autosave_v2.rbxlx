@@ -1656,38 +1656,23 @@ end
 
 -- Opening Codex: curated meme lines plus three Vesper-original historical jokes.
 local openingCatalog={
- {name="Bongcloud Attack",tag="CLASSIC MEME",desc="The king takes an early walk. Famous for style points, not sound strategy.",moves="1. e4 e5  2. Ke2",note="The signature meme line: White moves the king on move two."},
- {name="Double Bongcloud",tag="CLASSIC MEME",desc="Both kings leave their starting squares early. Maximum mutual chaos.",moves="1. e4 e5  2. Ke2 Ke7",note="A playful mirror variation; both sides give up castling."},
- {name="The Cow",tag="ANNA CRAMLING",desc="A flexible setup popularized by WFM Anna Cramling: build a compact formation before challenging the center.",moves="1. e3 d5  2. d3 e5  3. Ne2 Nc6  4. Nd2 Nf6  5. Nb3 Bd6  6. Ng3",note="The Cow is a setup, so Black's exact moves can vary."},
- {name="Sodium Attack",tag="ODD OPENING",desc="The knight heads to the edge of the board. Its name is a chemistry notation joke.",moves="1. Na3",note="Also known as the Durkin Opening."},
- {name="Ammonia Attack",tag="ODD OPENING",desc="The other knight takes the scenic route to the h-file.",moves="1. Nh3",note="Also known as the Amar Opening."},
- {name="Barnes Opening",tag="ODD OPENING",desc="An unusual first move that weakens the king's cover instead of claiming the center.",moves="1. f3",note="A famous example of a move that looks harmless but has a real drawback."},
- {name="Grob's Attack",tag="ODD OPENING",desc="A bold flank-pawn push that invites sharp play and leaves the king exposed.",moves="1. g4",note="Also called the Grob Opening."},
- {name="Polish / Orangutan",tag="ODD OPENING",desc="The b-pawn charges forward immediately, creating an unusual flank setup.",moves="1. b4",note="A real named opening with a famously unusual look."},
- {name="Ware Opening",tag="ODD OPENING",desc="The a-pawn advances on move one. A strange-looking flank opening.",moves="1. a4",note="Also called the Meadow Hay Opening."},
- {name="Latvian Gambit",tag="VIRAL GAMBIT",desc="Black answers the king's pawn opening with an immediate counter-gambit.",moves="1. e4 e5  2. Nf3 f5",note="A sharp, risky line; the name is real chess opening theory."},
- {name="Halloween Gambit",tag="VIRAL GAMBIT",desc="White gives up a knight for central pawns and attacking chances.",moves="1. e4 e5  2. Nf3 Nc6  3. Nc3 Nf6  4. Nxe5",note="A famous piece sacrifice from the Four Knights Game."},
- {name="Englund Gambit",tag="VIRAL GAMBIT",desc="Black offers the e-pawn against 1.d4 to pull the game into unusual tactics.",moves="1. d4 e5  2. dxe5 Nc6  3. Nf3 Qe7",note="A tricky surprise line, but White can decline the complications."},
- {name="Stafford Gambit",tag="VIRAL GAMBIT",desc="A sharp trap-based branch of the Petrov Defence that became popular in online chess videos.",moves="1. e4 e5  2. Nf3 Nf6  3. Nxe5 Nc6",note="Black sacrifices a pawn for fast development and tactical chances."},
- {name="Jerome Gambit",tag="VIRAL GAMBIT",desc="White sacrifices a bishop on f7 to drag the king into the open.",moves="1. e4 e5  2. Nf3 Nc6  3. Bc4 Bc5  4. Bxf7+",note="A spectacular-looking but objectively dubious attacking try."},
- {name="Fool's Mate",tag="MATE TRAP",desc="The fastest possible checkmate pattern. It only works if White makes two very weakening pawn moves.",moves="1. f3 e5  2. g4 Qh4#",note="This sample line ends in checkmate. It is a trap demonstration, not a reliable opening."},
- {name="Hippopotamus Defence",tag="DEFENSIVE MEME",desc="Black builds a compact, flexible formation and waits for the right moment to challenge the center.",moves="1. e4 g6  2. d4 Bg7  3. Nc3 d6  4. Be3 e6  5. Qd2 Ne7  6. f3 Nd7",note="The setup is flexible; the exact move order can change."},
- {name="Alien Gambit",tag="VIRAL GAMBIT",desc="A wild Caro-Kann sideline where White jumps into the position and grabs f7.",moves="1. e4 c6  2. d4 d5  3. Nc3 dxe4  4. Nxe4 Nf6  5. Ng5 h6  6. Nxf7",note="A tactical surprise line; Black has ways to defend accurately."},
- {name="Martian Gambit",tag="VIRAL GAMBIT",desc="Another unusual Caro-Kann sideline with a knight leap toward e6.",moves="1. e4 c6  2. d4 d5  3. Nc3 dxe4  4. Nxe4 Bf5  5. Ng5 Bg6  6. N1f3 h6  7. Ne6",note="A sharp internet-famous sideline, not a forced win."},
- {name="Blackburne Shilling Gambit",tag="TRAP LINE",desc="Black develops the knight to d4 and hopes White greedily grabs material.",moves="1. e4 e5  2. Nf3 Nc6  3. Bc4 Nd4",note="A trap line: the opponent can simply avoid the bait."},
- {name="Damiano Defence",tag="ODD DEFENCE",desc="Black advances the f-pawn early, weakening the king but setting a trap idea.",moves="1. e4 e5  2. Nf3 f6",note="A very risky defence; included for its meme reputation."},
- {name="Elephant Gambit",tag="ODD GAMBIT",desc="Black challenges the center immediately with the d-pawn after 1.e4 e5.",moves="1. e4 e5  2. Nf3 d5",note="An old counter-gambit with a surprising name."},
- {name="From's Gambit",tag="ODD GAMBIT",desc="Black answers Bird's Opening with an immediate central pawn offer.",moves="1. f4 e5",note="A real gambit that can lead to sharp play."},
- {name="Hillbilly Attack",tag="ODD ATTACK",desc="White develops the bishop early against the Caro-Kann structure.",moves="1. e4 c6  2. Bc4",note="An unusual but playable surprise line."},
- {name="Cabbage Attack",tag="COMMUNITY MEME",desc="A slow, oddly shaped pawn-and-bishop setup that looks like it was assembled at random.",moves="1. c3 e5  2. a3 d5  3. b3 Nf6  4. Bb2 Nc6  5. a4 Bd6  6. g3 O-O  7. e3",note="A quirky setup line; the move order is one sample."},
- {name="Potato Opening",tag="COMMUNITY MEME",desc="The knight develops, then the a-pawn advances for no obvious central reason.",moves="1. Nf3 d5  2. a4",note="A playful name for a deliberately odd setup."},
- {name="Creepy Crawly Formation",tag="COMMUNITY MEME",desc="A slow flank setup with a3 and h3, letting the opponent occupy the center.",moves="1. a3 g6  2. h3 Bg7",note="A joke formation built from quiet pawn moves."},
- {name="Krazy Kat",tag="COMMUNITY MEME",desc="The knight hops to h3 and then retreats to f2 after the center opens.",moves="1. Nh3 e5  2. f3 d5  3. Nf2",note="An eccentric knight route from an old offbeat line."},
- {name="Paris Gambit",tag="COMMUNITY MEME",desc="A bizarre sequence where Black's bishop captures the knight on h3 and White recaptures.",moves="1. Nh3 d5  2. g3 e5  3. f4 Bxh3  4. Bxh3 exf4",note="An unusual tactical line; shown as a curiosity, not a recommendation."},
- {name="Scholar's Mate Rush",tag="CLASSIC TRAP",desc="The queen and bishop target f7 in a quick mating attack.",moves="1. e4 e5  2. Bc4 Nc6  3. Qh5 Nf6  4. Qxf7#",note="The classic quick-mate pattern only works if Black misses the defence."},
- {name="Pushkin's Duel",tag="VESPER ORIGINAL",desc="A Vesper-made literary meme opening: the queen steps forward, then has to dodge a pawn challenge.",moves="1. e4 e5  2. Qh5 Nc6  3. Bc4 g6  4. Qf3",note="Original Vesper joke name. It is not a historically documented chess opening."},
- {name="Peter I's Imperial Advance",tag="VESPER ORIGINAL",desc="A Vesper-made imperial-themed setup: central pawn, knight development, then bishop out.",moves="1. d4 d5  2. Nc3 Nf6  3. Bf4",note="Original Vesper joke name, inspired by Peter the Great; not an official opening name."},
- {name="Genghis Khan's Steppe Charge",tag="VESPER ORIGINAL",desc="A Vesper-made name for a fast, expanding Sicilian setup with ...a6.",moves="1. e4 c5  2. Nf3 d6  3. d4 cxd4  4. Nxd4 Nf6  5. Nc3 a6",note="Original Vesper joke name for a Najdorf-style setup; not an official historical opening name."},
+ {name="Bongcloud Attack",tag="INTERNET CLASSIC",desc="The king walks out on move two. The original chess internet joke.",moves="1. e4 e5  2. Ke2",note="A famous meme opening, not a sound strategic choice."},
+ {name="Double Bongcloud",tag="INTERNET CLASSIC",desc="Both players agree to move their kings early. Mutual chaos.",moves="1. e4 e5  2. Ke2 Ke7",note="A mirror version of the Bongcloud."},
+ {name="Mega Bongcloud",tag="EXTREME MEME",desc="The king goes on an absurd sightseeing tour while the pieces wait.",moves="1. f3 d5  2. Kf2",note="Internet meme variation; the continuation is not fixed."},
+ {name="The Cow",tag="VIRAL CREATOR OPENING",desc="A compact setup popularized by WFM Anna Cramling and spread through chess videos.",moves="1. e3 d5  2. d3 e5  3. Ne2 Nc6  4. Nd2 Nf6  5. Nb3 Bd6  6. Ng3",note="The Cow is a setup, so move order and opponent replies vary."},
+ {name="Sodium Attack",tag="MATH MEME",desc="The knight starts on the edge of the board. The name is a chemistry joke.",moves="1. Na3",note="Also known as the Durkin Opening."},
+ {name="Ammonia Attack",tag="MATH MEME",desc="The other knight heads to the h-file. A classic odd-opening joke.",moves="1. Nh3",note="Also known as the Amar Opening."},
+ {name="Potato Opening",tag="COMMUNITY MEME",desc="Develop a knight, then push the a-pawn for absolutely potato energy.",moves="1. Nf3 d5  2. a4",note="A meme setup; there is no single forced continuation."},
+ {name="Halloween Gambit",tag="VIRAL GAMBIT",desc="White sacrifices a knight to unleash a swarm of central pawns.",moves="1. e4 e5  2. Nf3 Nc6  3. Nc3 Nf6  4. Nxe5",note="A real gambit that became popular in online chess videos."},
+ {name="Fool's Mate",tag="INTERNET CLASSIC",desc="The fastest possible checkmate pattern, when White makes two terrible pawn moves.",moves="1. f3 e5  2. g4 Qh4#",note="This is a mating trap demonstration, not a normal opening recommendation."},
+ {name="Coca-Cola Gambit",tag="VIDEO MEME",desc="A deliberately silly named line from meme-opening compilations.",moves="No single canonical move order",note="The name is used as a meme label; treat it as a fun setup challenge, not established theory."},
+ {name="Monkey's Bum",tag="VIDEO MEME",desc="A ridiculous-sounding opening name that appears in chess meme videos.",moves="No single canonical move order",note="Included for the meme name; exact move orders vary between creators."},
+ {name="ICBM Gambit",tag="VIDEO MEME",desc="A flashy online-chess trap name that became a meme in short-form chess content.",moves="No single canonical move order",note="A meme/trap label, not a guaranteed tactic. Learn the idea rather than memorizing a forced line."},
+ {name="Brandon Jacobson Gambit",tag="CREATOR MEME",desc="A surprising rook-sacrifice idea associated with Brandon Jacobson and viral chess discussions.",moves="No single canonical move order",note="A named meme idea; the actual line depends on the position and opponent."},
+ {name="Knights in a Meadow",tag="COMMUNITY MEME",desc="A deliberately goofy knight setup, featured in meme-opening lists.",moves="No single canonical move order",note="A meme setup rather than a single official opening sequence."},
+ {name="Pushkin's Duel",tag="VESPER ORIGINAL",desc="A Vesper-made literary meme opening: the queen steps forward, then has to dodge a pawn challenge.",moves="1. e4 e5  2. Qh5 Nc6  3. Bc4 g6  4. Qf3",note="Original Vesper joke name, not a historically documented chess opening."},
+ {name="Peter I's Imperial Advance",tag="VESPER ORIGINAL",desc="A Vesper-made imperial-themed setup: central pawn, knight development, then bishop out.",moves="1. d4 d5  2. Nc3 Nf6  3. Bf4",note="Original Vesper joke name inspired by Peter the Great."},
+ {name="Genghis Khan's Steppe Charge",tag="VESPER ORIGINAL",desc="A Vesper-made name for a fast-expanding Sicilian setup.",moves="1. e4 c5  2. Nf3 d6  3. d4 cxd4  4. Nxd4 Nf6  5. Nc3 a6",note="Original Vesper joke name for a Najdorf-style setup."},
 }
 local showCodex,showOpeningGuide
 local function openingStudied(id)
@@ -1700,7 +1685,7 @@ showOpeningGuide=function()
  if not item then showCodex(); return end
  local p=popup("OPENING GUIDE",item.name.."  /  Follow the line while the opponent allows it")
  txt(p,item.desc,30,112,820,55,18,white,23)
- txt(p,"SAMPLE LINE",30,183,820,25,13,cyan,23)
+ txt(p,"MEME LINE / SETUP",30,183,820,25,13,cyan,23)
  txt(p,item.moves,30,215,820,150,23,lime,23,Enum.Font.GothamBlack)
  txt(p,"This is a reference line, not a forced script. Your opponent may choose a different legal reply.",30,375,820,50,15,muted,23)
  button(p,"OPEN CODEX",30,485,220,48,showCodex,panel,23)
@@ -1711,7 +1696,7 @@ local function showOpeningDetail(id)
  if not item then return end
  local p=popup(item.name,string.upper(item.tag).."  /  "..(openingStudied(id) and "STUDIED" or "NOT STUDIED"))
  txt(p,item.desc,30,110,820,58,18,white,23)
- txt(p,"SAMPLE LINE",30,180,820,25,13,cyan,23)
+ txt(p,"MEME LINE / SETUP",30,180,820,25,13,cyan,23)
  txt(p,item.moves,30,214,820,135,23,lime,23,Enum.Font.GothamBlack)
  txt(p,item.note,30,355,820,48,14,muted,23)
  if not openingStudied(id) then
