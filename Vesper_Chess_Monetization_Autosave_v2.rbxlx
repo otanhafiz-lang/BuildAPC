@@ -1656,18 +1656,13 @@ end
 
 -- Opening Codex: meme openings only, plus three Vesper-original joke openings.
 local openingCatalog={
- {name="Bongcloud Attack",tag="INTERNET CLASSIC",desc="The king walks out on move two. The original chess internet joke.",moves="1. e4 e5  2. Ke2",note="A famous meme opening, not a sound strategic choice."},
- {name="Double Bongcloud",tag="INTERNET CLASSIC",desc="Both players agree to move their kings early. Mutual chaos.",moves="1. e4 e5  2. Ke2 Ke7",note="A mirror version of the Bongcloud."},
- {name="Mega Bongcloud",tag="EXTREME MEME",desc="The king goes on an absurd sightseeing tour while the pieces wait.",moves="1. f3 d5  2. Kf2",note="Internet meme variation; the continuation is not fixed."},
- {name="The Cow",tag="VIRAL CREATOR MEME",desc="A compact setup popularized by WFM Anna Cramling and spread through chess videos.",moves="1. e3 d5  2. d3 e5  3. Ne2 Nc6  4. Nd2 Nf6  5. Nb3 Bd6  6. Ng3",note="The Cow is a setup, so move order and opponent replies vary."},
- {name="Coca-Cola Gambit",tag="VIDEO MEME",desc="A deliberately silly named line from meme-opening compilations.",moves="No single canonical move order",note="A meme label; treat it as a fun setup challenge, not established theory."},
- {name="Monkey's Bum",tag="VIDEO MEME",desc="A ridiculous-sounding opening name that appears in chess meme videos.",moves="No single canonical move order",note="Included for the meme name; exact move orders vary between creators."},
- {name="ICBM Gambit",tag="VIDEO MEME",desc="A flashy online-chess trap name that became a meme in short-form chess content.",moves="No single canonical move order",note="A meme/trap label, not a guaranteed tactic. Learn the idea rather than memorizing a forced line."},
- {name="Brandon Jacobson Gambit",tag="CREATOR MEME",desc="A surprising rook-sacrifice idea associated with Brandon Jacobson and viral chess discussions.",moves="No single canonical move order",note="A named meme idea; the actual line depends on the position and opponent."},
- {name="Knights in a Meadow",tag="COMMUNITY MEME",desc="A deliberately goofy knight setup, featured in meme-opening lists.",moves="No single canonical move order",note="A meme setup rather than a single official opening sequence."},
- {name="Pushkin's Duel",tag="VESPER ORIGINAL MEME",desc="A Vesper-made literary meme opening: the queen steps forward, then has to dodge a pawn challenge.",moves="1. e4 e5  2. Qh5 Nc6  3. Bc4 g6  4. Qf3",note="Original Vesper joke name, not a historically documented chess opening."},
- {name="Peter I's Imperial Advance",tag="VESPER ORIGINAL MEME",desc="A Vesper-made imperial-themed setup: central pawn, knight development, then bishop out.",moves="1. d4 d5  2. Nc3 Nf6  3. Bf4",note="Original Vesper joke name inspired by Peter the Great."},
- {name="Genghis Khan's Steppe Charge",tag="VESPER ORIGINAL MEME",desc="A Vesper-made name for a fast-expanding Sicilian setup.",moves="1. e4 c5  2. Nf3 d6  3. d4 cxd4  4. Nxd4 Nf6  5. Nc3 a6",note="Original Vesper joke name for a Najdorf-style setup."},
+ {name="The Strange Debut",tag="CHESSTIM MEME",desc="A surreal opening from ChessTim: the board stops behaving like an ordinary chessboard.",moves="Original meme sequence · impossible moves",note="Parody sequence from the creator's video. The impossible moves are intentional; this is not a legal chess line."},
+ {name="Peter I's Debut",tag="CHESSTIM MEME",desc="The Peter the Great meme debut: an absurd historical-themed chess scenario.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Peter I video. Preserved as a meme entry, not standard chess theory."},
+ {name="Berlin Wall Debut",tag="CHESSTIM MEME",desc="ChessTim's surreal take on the Berlin Wall, separate from the real Berlin Defence.",moves="Original meme sequence · impossible moves",note="This is the creator's parody, not the real Berlin Defence. Impossible moves are part of the joke."},
+ {name="Genghis Khan's Debut",tag="CHESSTIM MEME",desc="A steppe-themed meme opening built around the creator's deliberately impossible chess scenario.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Genghis Khan video. Not a legal opening variation."},
+ {name="Pushkin's Debut",tag="CHESSTIM MEME",desc="A literary duel turned into a chaotic chess meme.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Pushkin video. The joke sequence is not legal chess notation."},
+ {name="Suvorov's Debut",tag="CHESSTIM MEME",desc="A historical-themed meme debut from ChessTim, featuring a deliberately absurd board situation.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Suvorov video. Not a legal chess line."},
+ {name="Napoleon's Debut",tag="CHESSTIM MEME",desc="Napoleonic strategy, except the chess position follows meme logic.",moves="Original meme sequence · impossible moves",note="Based on ChessTim's Napoleon video. This is a parody sequence, not standard chess."},
 }
 local showCodex,showOpeningGuide
 local function openingStudied(id)
@@ -1680,9 +1675,9 @@ showOpeningGuide=function()
  if not item then showCodex(); return end
  local p=popup("OPENING GUIDE",item.name.."  /  Follow the line while the opponent allows it")
  txt(p,item.desc,30,112,820,55,18,white,23)
- txt(p,"MEME LINE / SETUP",30,183,820,25,13,cyan,23)
+ txt(p,"MEME SEQUENCE",30,183,820,25,13,cyan,23)
  txt(p,item.moves,30,215,820,150,23,lime,23,Enum.Font.GothamBlack)
- txt(p,"This is a reference line, not a forced script. Your opponent may choose a different legal reply.",30,375,820,50,15,muted,23)
+ txt(p,"This is a creator meme sequence. Impossible moves are shown as a joke and are not legal chess moves.",30,375,820,50,15,muted,23)
  button(p,"OPEN CODEX",30,485,220,48,showCodex,panel,23)
  button(p,"CLOSE",270,485,180,48,closeModal,panel,23)
 end
@@ -1817,7 +1812,7 @@ end,2)
 card(homePanel,"Play a bot","Eight target ratings",0,349,310,105,C(47,72,137),showModes,6)
 card(homePanel,"Daily challenges","View today's goals",0,466,310,98,C(71,53,101),showDaily,3)
 button(homePanel,"Training room",0,580,310,54,showGuide,panel,4)
-button(homePanel,"OPENING CODEX  /  12 MEME LINES",0,640,310,48,showCodex,C(66,51,105),4)
+button(homePanel,"OPENING CODEX  /  7 CHESSTIM MEMES",0,640,310,48,showCodex,C(66,51,105),4)
 local hud=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); hud.BackgroundTransparency=1
 txt(hud,"MATCH",8,5,300,45,28,lime,4,Enum.Font.GothamBlack)
 local turn=txt(hud,"",8,53,300,42,19,white,4)
