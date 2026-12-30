@@ -348,26 +348,35 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
   q.lastRoll=id
   if owns(q,id) then q.coins+=20; q.lastDuplicate=true
   else table.insert(q.owned,id); q.lastDuplicate=false end
- elseif action=="finishBot" and type(a)=="table" and #a&gt;=8 and #a&lt;=300 and q.daily.bots&lt;3 then
+ elseif action=="finishBot" and type(a)=="table" and #a>=8 and #a<=300 and q.daily.bots<3 then
   local b=engine.start(); local r=engine.rights(); local ep=nil; local side=1
-  local valid=true; local captures,checks=0,0
+  local valid=true; local captures,checks=0,0; local abilityUsed=false
+  local abilityPieces=({[1]={1,2,3,4,5},[2]={4},[3]={1},[4]={2},[5]={3},[6]={3,4},[7]={5},[8]={6},[9]={1,2,3,4,5}})
   for _,step in ipairs(a) do
    if type(step)~="table" then valid=false; break end
    local chosen
-   for _,m in ipairs(engine.legal(b,side,r,ep)) do
-    if m.a==step[1] and m.z==step[2] then chosen=m; break end
+   if step[4]==true then
+    local kind=math.abs(b[step[1]] or 0); local allowed=abilityPieces[q.activeOpening or 0]
+    if abilityUsed or not allowed or not table.find(allowed,kind) or step[1]<1 or step[1]>64 or step[2]<1 or step[2]>64 or step[1]==step[2] or sign(b[step[1]])~=side or b[step[2]]~=0 or (kind==1 and (step[2]<=8 or step[2]>=57)) then
+     valid=false; break
+    end
+    chosen={a=step[1],z=step[2]}; abilityUsed=true
+    if engine.check(engine.apply(b,chosen),side) then valid=false; break end
+   else
+    for _,m in ipairs(engine.legal(b,side,r,ep)) do
+     if m.a==step[1] and m.z==step[2] then chosen=m; break end
+    end
+    if not chosen then valid=false; break end
+    chosen.promo=step[3] or 5
    end
-   if not chosen then valid=false; break end
-   chosen.promo=step[3] or 5
    local piece=b[chosen.a]; if b[chosen.z]~=0 or chosen.ep then captures+=1 end
    b=engine.apply(b,chosen); r=engine.nextRights(r,chosen,piece)
-   ep=chosen.double and (chosen.a+chosen.z)/2 or nil; side=-side
+   ep=(not step[4] and chosen.double) and (chosen.a+chosen.z)/2 or nil; side=-side
    if engine.check(b,side) then checks+=1 end
   end
   if valid and #engine.legal(b,side,r,ep)==0 then
    q.daily.bots+=1; recordGame(p,{captures=captures,checks=checks,win=side==-1 and engine.check(b,side)})
   end
- end
  saveProfile(p); return q
 end
 local Marketplace=game:GetService("MarketplaceService")
@@ -1369,7 +1378,7 @@ local function result()
  if gameFinished then return true end
  gameFinished=true
  if mode=="bot" and #history&gt;=8 then
-  local moves={}; for _,h in ipairs(history) do moves[#moves+1]={h.move.a,h.move.z,h.move.promo or 5} end
+  local moves={}; for _,h in ipairs(history) do moves[#moves+1]={h.move.a,h.move.z,h.move.promo or 5,h.ability==true} end
   task.spawn(function() request("finishBot",moves) end)
  end
  local mate=check(b,side)
