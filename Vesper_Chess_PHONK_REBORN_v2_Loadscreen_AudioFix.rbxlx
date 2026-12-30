@@ -167,12 +167,12 @@ return {start=start,legal=legal,apply=apply,check=check,nextRights=nextRights,ri
     <string name="Name">Matches</string>
     <ProtectedString name="Source">local engine=require(script.Parent.ChessRules)
 local controls={
- {id="1+0",base=60,inc=0,group="Bullet"},{id="1+1",base=60,inc=1,group="Bullet"},
- {id="2+1",base=120,inc=1,group="Bullet"},{id="3+0",base=180,inc=0,group="Blitz"},
- {id="3+2",base=180,inc=2,group="Blitz"},{id="4+1",base=240,inc=1,group="Blitz"},
- {id="5+0",base=300,inc=0,group="Blitz"},{id="5+3",base=300,inc=3,group="Blitz"},
- {id="10+0",base=600,inc=0,group="Rapid"},{id="10+5",base=600,inc=5,group="Rapid"},
- {id="15+10",base=900,inc=10,group="Rapid"},{id="30+0",base=1800,inc=0,group="Classical"},
+ {id=&quot;1+0&quot;,base=60,inc=0,group=&quot;Bullet&quot;},{id=&quot;1+1&quot;,base=60,inc=1,group=&quot;Bullet&quot;},
+ {id=&quot;2+1&quot;,base=120,inc=1,group=&quot;Bullet&quot;},{id=&quot;3+0&quot;,base=180,inc=0,group=&quot;Blitz&quot;},
+ {id=&quot;3+2&quot;,base=180,inc=2,group=&quot;Blitz&quot;},{id=&quot;4+1&quot;,base=240,inc=1,group=&quot;Blitz&quot;},
+ {id=&quot;5+0&quot;,base=300,inc=0,group=&quot;Blitz&quot;},{id=&quot;5+3&quot;,base=300,inc=3,group=&quot;Blitz&quot;},
+ {id=&quot;10+0&quot;,base=600,inc=0,group=&quot;Rapid&quot;},{id=&quot;10+5&quot;,base=600,inc=5,group=&quot;Rapid&quot;},
+ {id=&quot;15+10&quot;,base=900,inc=10,group=&quot;Rapid&quot;},{id=&quot;30+0&quot;,base=1800,inc=0,group=&quot;Classical&quot;},
 }
 local function findControl(id)
  for _,c in ipairs(controls) do if c.id==id then return c end end
@@ -180,63 +180,73 @@ end
 local botRatings={400,700,1000,1300,1600,1900,2200,2500}
 -- Vesper Chess Developer Products (IDs supplied by the creator)
 local coinProducts={
- {name="500 Coins",id=3754400553,coins=500,price=29},
- {name="1,500 Coins",id=3754404241,coins=1500,price=79},
- {name="5,000 Coins",id=3754404641,coins=5000,price=199},
- {name="12,000 Coins",id=3754405559,coins=12000,price=399},
- {name="30,000 Coins",id=3754406098,coins=30000,price=799},
+ {name=&quot;500 Coins&quot;,id=3754400553,coins=500,price=29},
+ {name=&quot;1,500 Coins&quot;,id=3754404241,coins=1500,price=79},
+ {name=&quot;5,000 Coins&quot;,id=3754404641,coins=5000,price=199},
+ {name=&quot;12,000 Coins&quot;,id=3754405559,coins=12000,price=399},
+ {name=&quot;30,000 Coins&quot;,id=3754406098,coins=30000,price=799},
 }
 local supportProducts={
- {name="Small Support",id=3754408831,price=19},
- {name="Medium Support",id=3754409526,price=49},
- {name="Large Support",id=3754414049,price=99},
- {name="Premium Support",id=3754415561,price=249},
- {name="Legendary Support",id=3754416719,price=499},
+ {name=&quot;Small Support&quot;,id=3754408831,price=19},
+ {name=&quot;Medium Support&quot;,id=3754409526,price=49},
+ {name=&quot;Large Support&quot;,id=3754414049,price=99},
+ {name=&quot;Premium Support&quot;,id=3754415561,price=249},
+ {name=&quot;Legendary Support&quot;,id=3754416719,price=499},
 }
 
 -- Player collection, daily rewards and original-track favourites.
-local Players=game:GetService("Players")
-local DataStore=game:GetService("DataStoreService")
-local collection=DataStore:GetDataStore("VesperCollectionV3")
-local oldCollection=DataStore:GetDataStore("VesperCollectionV1")
-local oldRatings=DataStore:GetDataStore("VesperRatingsV1")
-local rankStore=DataStore:GetOrderedDataStore("VesperRankedV3")
+local Players=game:GetService(&quot;Players&quot;)
+local DataStore=game:GetService(&quot;DataStoreService&quot;)
+-- Store acquisition must never prevent the profile RemoteFunction from starting.
+-- In Studio, unavailable APIs fall back to session-only profiles.
+local function safeStore(kind,name)
+ local ok,result=pcall(function()
+  if kind==&quot;ordered&quot; then return DataStore:GetOrderedDataStore(name) end
+  return DataStore:GetDataStore(name)
+ end)
+ if not ok then warn(&quot;Vesper profile: could not open &quot;..name..&quot;: &quot;..tostring(result)) end
+ return ok and result or nil
+end
+local collection=safeStore(&quot;standard&quot;,&quot;VesperCollectionV3&quot;)
+local oldCollection=safeStore(&quot;standard&quot;,&quot;VesperCollectionV1&quot;)
+local oldRatings=safeStore(&quot;standard&quot;,&quot;VesperRatingsV1&quot;)
+local rankStore=safeStore(&quot;ordered&quot;,&quot;VesperRankedV3&quot;)
 local rankCache=nil
 local profiles={}
 local loading={}
 local saving={}
-local saveStatus=Instance.new("RemoteEvent")
-saveStatus.Name="VesperSaveStatus"
-saveStatus.Parent=game:GetService("ReplicatedStorage")
-local coinsGranted=Instance.new("RemoteEvent")
-coinsGranted.Name="VesperCoinsGranted"
-coinsGranted.Parent=game:GetService("ReplicatedStorage")
+local saveStatus=Instance.new(&quot;RemoteEvent&quot;)
+saveStatus.Name=&quot;VesperSaveStatus&quot;
+saveStatus.Parent=game:GetService(&quot;ReplicatedStorage&quot;)
+local coinsGranted=Instance.new(&quot;RemoteEvent&quot;)
+coinsGranted.Name=&quot;VesperCoinsGranted&quot;
+coinsGranted.Parent=game:GetService(&quot;ReplicatedStorage&quot;)
 local function reportSave(p,state)
  if p and p.Parent==Players then saveStatus:FireClient(p,state,os.time()) end
 end
-local function today() return os.date("!%Y-%m-%d") end
+local function today() return os.date(&quot;!%Y-%m-%d&quot;) end
 local function dayGoals() return {games=0,captures=0,checks=0,wins=0,bots=0,claimed={}} end
 local function freshProfile()
  return {coins=100,elo=1200,abilities={},owned={1,4,7,10},board=1,trail=1,burst=1,entrance=1,
-  cinema=2,track=1,favorites={},favRewards={},day="",daily=dayGoals(),mastery={0,0,0,0,0,0}}
+  cinema=2,track=1,favorites={},favRewards={},day=&quot;&quot;,daily=dayGoals(),mastery={0,0,0,0,0,0}}
 end
 local function loadProfile(p)
  if profiles[p] then return profiles[p] end
  if loading[p] then repeat task.wait() until not loading[p]; return profiles[p] end
  loading[p]=true
- local q=freshProfile(); local key="u"..p.UserId
+ local q=freshProfile(); local key=&quot;u&quot;..p.UserId
  local ok,data=pcall(function() return collection:GetAsync(key) end)
- if ok and type(data)=="table" then
+ if ok and type(data)==&quot;table&quot; then
   for k,v in pairs(data) do if q[k]~=nil then q[k]=v end end
  elseif ok and data==nil then
   local a,old=pcall(function() return oldCollection:GetAsync(key) end)
-  if a and type(old)=="table" then
+  if a and type(old)==&quot;table&quot; then
    q.coins=old.coins or q.coins; q.mastery=old.mastery or q.mastery
    q.board=old.board or 1; q.trail=old.trail or 1; q.burst=old.burst or 1; q.cinema=old.cinema or 2
    for _,n in ipairs({q.board,3+q.trail,6+q.burst}) do if not table.find(q.owned,n) then table.insert(q.owned,n) end end
   end
   local b,elo=pcall(function() return oldRatings:GetAsync(key) end)
-  if b and type(elo)=="number" then q.elo=elo end
+  if b and type(elo)==&quot;number&quot; then q.elo=elo end
  end
  if q.day~=today() then
   q.day=today(); q.daily=dayGoals(); q.coins+=25; q.loginBonus=25
@@ -245,7 +255,7 @@ local function loadProfile(p)
  return q
 end
 local function deepCopy(value,seen)
- if type(value)~="table" then return value end
+ if type(value)~=&quot;table&quot; then return value end
  seen=seen or {}; if seen[value] then return seen[value] end
  local copy={}; seen[value]=copy
  for k,v in pairs(value) do copy[deepCopy(k,seen)]=deepCopy(v,seen) end
@@ -256,37 +266,37 @@ local function saveProfile(p)
  -- Serialize writes per player so a periodic save cannot race a leave/game save.
  while saving[p] do task.wait(.1); if not profiles[p] then return false end end
  saving[p]=true
- reportSave(p,"Saving")
+ reportSave(p,&quot;Saving&quot;)
  local snapshot=deepCopy(profiles[p]); snapshot.loginBonus=nil
  local success=false
  local sessionOnly=false
  for attempt=1,3 do
   local ok,result=pcall(function()
-   return collection:UpdateAsync("u"..p.UserId,function(old)
+   return collection:UpdateAsync(&quot;u&quot;..p.UserId,function(old)
     -- The current in-memory profile is authoritative for fields managed by this game.
     return snapshot
    end)
   end)
-  if ok and type(result)=="table" then success=true; break end
+  if ok and type(result)==&quot;table&quot; then success=true; break end
   -- Studio often has API Services disabled. Keep shop/testing transactions usable
   -- in that local session instead of rolling every purchase back as a fake error.
-  if game:GetService("RunService"):IsStudio() then
+  if game:GetService(&quot;RunService&quot;):IsStudio() then
    sessionOnly=true
    success=true
-   warn("Vesper profile: DataStore unavailable in Studio; changes are session-only.")
+   warn(&quot;Vesper profile: DataStore unavailable in Studio; changes are session-only.&quot;)
    break
   end
   if attempt&lt;3 then
-   reportSave(p,"Save failed — retrying")
+   reportSave(p,&quot;Save failed — retrying&quot;)
    task.wait(attempt*2)
   end
  end
  saving[p]=nil
- reportSave(p,sessionOnly and "Studio session only" or (success and "Saved" or "Save failed"))
+ reportSave(p,sessionOnly and &quot;Studio session only&quot; or (success and &quot;Saved&quot; or &quot;Save failed&quot;))
  return success
 end
-local goals={{key="games",target=1,reward=20},{key="captures",target=3,reward=15},
- {key="checks",target=2,reward=15},{key="wins",target=1,reward=25}}
+local goals={{key=&quot;games&quot;,target=1,reward=20},{key=&quot;captures&quot;,target=3,reward=15},
+ {key=&quot;checks&quot;,target=2,reward=15},{key=&quot;wins&quot;,target=1,reward=25}}
 local function refreshDay(q)
  if q.day~=today() then q.day=today(); q.daily=dayGoals(); q.coins+=25; q.loginBonus=25 end
 end
@@ -303,23 +313,24 @@ local function recordGame(p,stats)
  saveProfile(p)
 end
 local catalogue={
- {key="board",value=1},{key="board",value=2},{key="board",value=3},
- {key="trail",value=1},{key="trail",value=2},{key="trail",value=3},
- {key="burst",value=1},{key="burst",value=2},{key="burst",value=3},
- {key="entrance",value=1},{key="entrance",value=2},{key="entrance",value=3},
+ {key=&quot;board&quot;,value=1},{key=&quot;board&quot;,value=2},{key=&quot;board&quot;,value=3},
+ {key=&quot;trail&quot;,value=1},{key=&quot;trail&quot;,value=2},{key=&quot;trail&quot;,value=3},
+ {key=&quot;burst&quot;,value=1},{key=&quot;burst&quot;,value=2},{key=&quot;burst&quot;,value=3},
+ {key=&quot;entrance&quot;,value=1},{key=&quot;entrance&quot;,value=2},{key=&quot;entrance&quot;,value=3},
 }
 local prizes={{2,22},{3,18},{5,16},{6,14},{8,12},{9,9},{11,6},{12,3}}
 local function owns(q,id) return table.find(q.owned,id)~=nil end
-local profileRemote=Instance.new("RemoteFunction")
-profileRemote.Name="VesperProfile"; profileRemote.Parent=game:GetService("ReplicatedStorage")
+local profileRemote=Instance.new(&quot;RemoteFunction&quot;)
+profileRemote.Name=&quot;VesperProfile&quot;; profileRemote.Parent=game:GetService(&quot;ReplicatedStorage&quot;)
+warn(&quot;Vesper Chess: profile service online (Matches server script started).&quot;)
 profileRemote.OnServerInvoke=function(p,action,a,z)
  local q=loadProfile(p); if not q then return nil end
  local actionResult=nil
  local transactionBefore=nil
  refreshDay(q)
- if action=="load" then
+ if action==&quot;load&quot; then
   local result=table.clone(q); q.loginBonus=nil; saveProfile(p); return result
- elseif action=="leaderboard" then
+ elseif action==&quot;leaderboard&quot; then
   if rankCache and os.clock()-rankCache.at&lt;60 then return rankCache.rows end
   local rows={}
   local ok,page=pcall(function() return rankStore:GetSortedAsync(false,20):GetCurrentPage() end)
@@ -332,24 +343,24 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    rankCache={at=os.clock(),rows=rows}
   end
   return rows
- elseif action=="favorite" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=19 then
+ elseif action==&quot;favorite&quot; and type(a)==&quot;number&quot; and a%1==0 and a&gt;=1 and a&lt;=19 then
   local key=tostring(a); q.favorites[key]=not q.favorites[key] or nil
   if q.favorites[key] and not q.favRewards[key] then q.favRewards[key]=true; q.coins+=15 end
- elseif action=="track" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=19 then q.track=a
- elseif action=="cinema" and type(a)=="number" and a%1==0 and a&gt;=0 and a&lt;=2 then q.cinema=a
- elseif action=="equip" and catalogue[a] and owns(q,a) then
+ elseif action==&quot;track&quot; and type(a)==&quot;number&quot; and a%1==0 and a&gt;=1 and a&lt;=19 then q.track=a
+ elseif action==&quot;cinema&quot; and type(a)==&quot;number&quot; and a%1==0 and a&gt;=0 and a&lt;=2 then q.cinema=a
+ elseif action==&quot;equip&quot; and catalogue[a] and owns(q,a) then
   local item=catalogue[a]; q[item.key]=item.value
- elseif action=="buy" and catalogue[a] then
-  if owns(q,a) then actionResult="ALREADY_OWNED"
+ elseif action==&quot;buy&quot; and catalogue[a] then
+  if owns(q,a) then actionResult=&quot;ALREADY_OWNED&quot;
   else
    local cost=100+math.floor((a-1)/3)*25
    if q.coins&gt;=cost then
     transactionBefore=deepCopy(q)
-    q.coins-=cost; table.insert(q.owned,a); actionResult="BOUGHT"
-   else actionResult="NOT_ENOUGH_COINS" end
+    q.coins-=cost; table.insert(q.owned,a); actionResult=&quot;BOUGHT&quot;
+   else actionResult=&quot;NOT_ENOUGH_COINS&quot; end
   end
- elseif action=="spin" then
-  if q.coins&lt;60 then actionResult="NOT_ENOUGH_COINS"
+ elseif action==&quot;spin&quot; then
+  if q.coins&lt;60 then actionResult=&quot;NOT_ENOUGH_COINS&quot;
   else
    -- Guaranteed reward in fixed order; no random odds-based reward.
    local id=nil
@@ -357,24 +368,24 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
    if id then
     transactionBefore=deepCopy(q)
     q.coins-=60; table.insert(q.owned,id); q.lastRoll=id; q.lastDuplicate=false
-    actionResult="UNLOCKED"
-   else actionResult="ALL_UNLOCKED" end
+    actionResult=&quot;UNLOCKED&quot;
+   else actionResult=&quot;ALL_UNLOCKED&quot; end
   end
- elseif action=="studyAbility" and type(a)=="number" and a%1==0 and a&gt;=1 and a&lt;=17 then
+ elseif action==&quot;studyAbility&quot; and type(a)==&quot;number&quot; and a%1==0 and a&gt;=1 and a&lt;=17 then
   q.abilities=q.abilities or {}
-  if q.abilities[tostring(a)] then actionResult="ALREADY_STUDIED"
+  if q.abilities[tostring(a)] then actionResult=&quot;ALREADY_STUDIED&quot;
   else
    local cost=100
    if q.coins&gt;=cost then
     transactionBefore=deepCopy(q)
-    q.coins-=cost; q.abilities[tostring(a)]=true; actionResult="STUDIED"
-   else actionResult="NOT_ENOUGH_COINS" end
+    q.coins-=cost; q.abilities[tostring(a)]=true; actionResult=&quot;STUDIED&quot;
+   else actionResult=&quot;NOT_ENOUGH_COINS&quot; end
   end
- elseif action=="finishBot" and type(a)=="table" and #a&gt;=8 and #a&lt;=300 and q.daily.bots&lt;3 then
+ elseif action==&quot;finishBot&quot; and type(a)==&quot;table&quot; and #a&gt;=8 and #a&lt;=300 and q.daily.bots&lt;3 then
   local b=engine.start(); local r=engine.rights(); local ep=nil; local side=1
   local valid=true; local captures,checks=0,0
   for _,step in ipairs(a) do
-   if type(step)~="table" then valid=false; break end
+   if type(step)~=&quot;table&quot; then valid=false; break end
    local chosen
    for _,m in ipairs(engine.legal(b,side,r,ep)) do
     if m.a==step[1] and m.z==step[2] then chosen=m; break end
@@ -393,12 +404,12 @@ profileRemote.OnServerInvoke=function(p,action,a,z)
  local saved=saveProfile(p)
  if not saved and transactionBefore then
   profiles[p]=transactionBefore; q=transactionBefore
-  actionResult="SAVE_FAILED"
+  actionResult=&quot;SAVE_FAILED&quot;
  end
  return q,actionResult
 end
-local Players=game:GetService("Players")
-local Marketplace=game:GetService("MarketplaceService")
+local Players=game:GetService(&quot;Players&quot;)
+local Marketplace=game:GetService(&quot;MarketplaceService&quot;)
 local function findCoinProduct(productId)
  for _,product in ipairs(coinProducts) do
   if product.id&gt;0 and product.id==productId then return product end
@@ -419,7 +430,7 @@ Marketplace.ProcessReceipt=function(receipt)
   while saving[buyer] do task.wait(.1) end
   saving[buyer]=true
   local ok,updated=pcall(function()
-   return collection:UpdateAsync("u"..receipt.PlayerId,function(data)
+   return collection:UpdateAsync(&quot;u&quot;..receipt.PlayerId,function(data)
     data=data or freshProfile()
     data.processedReceipts=data.processedReceipts or {}
     if data.processedReceipts[receipt.PurchaseId] then return data end
@@ -428,13 +439,13 @@ Marketplace.ProcessReceipt=function(receipt)
     return data
    end)
   end)
-  if ok and type(updated)=="table" then
+  if ok and type(updated)==&quot;table&quot; then
    -- Keep the live server profile in sync with the authoritative saved balance.
    profiles[buyer]=updated
   end
   saving[buyer]=nil
-  if not ok or type(updated)~="table" then
-   warn("Vesper receipt was not saved; Roblox will retry:",receipt.PurchaseId,updated)
+  if not ok or type(updated)~=&quot;table&quot; then
+   warn(&quot;Vesper receipt was not saved; Roblox will retry:&quot;,receipt.PurchaseId,updated)
    return Enum.ProductPurchaseDecision.NotProcessedYet
   end
   coinsGranted:FireClient(buyer,updated.coins or 0,product.coins)
@@ -454,22 +465,27 @@ game:BindToClose(function()
  while pending&gt;0 and os.clock()&lt;deadline do task.wait(.1) end
 end)
 
-local RS=game:GetService("ReplicatedStorage")
-local RunService=game:GetService("RunService")
-local Http=game:GetService("HttpService")
-local Teleport=game:GetService("TeleportService")
-local memory=game:GetService("MemoryStoreService")
-local queues=memory:GetHashMap("VesperRankQueueV3")
-local rooms=memory:GetHashMap("VesperRankRoomsV3")
-local event=Instance.new("RemoteEvent"); event.Name="VesperMatch"; event.Parent=RS
+local RS=game:GetService(&quot;ReplicatedStorage&quot;)
+local RunService=game:GetService(&quot;RunService&quot;)
+local Http=game:GetService(&quot;HttpService&quot;)
+local Teleport=game:GetService(&quot;TeleportService&quot;)
+local memory=game:GetService(&quot;MemoryStoreService&quot;)
+local function safeHashMap(name)
+ local ok,result=pcall(function() return memory:GetHashMap(name) end)
+ if not ok then warn(&quot;Vesper matchmaking: MemoryStore unavailable (&quot;..name..&quot;): &quot;..tostring(result)) end
+ return ok and result or nil
+end
+local queues=safeHashMap(&quot;VesperRankQueueV3&quot;)
+local rooms=safeHashMap(&quot;VesperRankRoomsV3&quot;)
+local event=Instance.new(&quot;RemoteEvent&quot;); event.Name=&quot;VesperMatch&quot;; event.Parent=RS
 local matches,waiting,localQueue,invites,arrivals={},{},{},{},{}
 local studio=RunService:IsStudio()
 local function send(p,...) if p and p.Parent==Players then event:FireClient(p,...) end end
 local function boardKey(b,side,r,ep)
  local parts={tostring(side),tostring(ep or 0)}
  for i=1,64 do parts[#parts+1]=tostring(b[i]) end
- for _,i in ipairs({-10,-20,1,8,57,64}) do parts[#parts+1]=r[i] and "1" or "0" end
- return table.concat(parts,",")
+ for _,i in ipairs({-10,-20,1,8,57,64}) do parts[#parts+1]=r[i] and &quot;1&quot; or &quot;0&quot; end
+ return table.concat(parts,&quot;,&quot;)
 end
 local function finish(m,winner,reason,leaver)
  if m.finished then return end
@@ -491,7 +507,7 @@ local function finish(m,winner,reason,leaver)
   local q=i==1 and qa or qb
   local stats={captures=m.stats[i].captures,checks=m.stats[i].checks,win=winner==i,ranked=rated}
   if rated then recordGame(p,stats) else saveProfile(p) end
-  if p~=leaver then send(p,"end",(winner==1 and "White wins" or winner==2 and "Black wins" or "Draw").." / "..reason.." / Elo "..q.elo) end
+  if p~=leaver then send(p,&quot;end&quot;,(winner==1 and &quot;White wins&quot; or winner==2 and &quot;Black wins&quot; or &quot;Draw&quot;)..&quot; / &quot;..reason..&quot; / Elo &quot;..q.elo) end
  end
 end
 local function start(a,b,c,rated)
@@ -502,7 +518,7 @@ local function start(a,b,c,rated)
   positions={},plies=0}
  m.positions[boardKey(board,1,rights,nil)]=1
  matches[a]=m; matches[b]=m; waiting[a]=nil; waiting[b]=nil; localQueue[a]=nil; localQueue[b]=nil
- send(a,"start",1,c.base,loadProfile(a).elo); send(b,"start",-1,c.base,loadProfile(b).elo)
+ send(a,&quot;start&quot;,1,c.base,loadProfile(a).elo); send(b,&quot;start&quot;,-1,c.base,loadProfile(b).elo)
 end
 local function removeTicket(p)
  local w=waiting[p]; waiting[p]=nil; localQueue[p]=nil
@@ -552,11 +568,11 @@ local function updateQueue(p,w)
   local ids={e.white,e.white==e.uid and e.other or e.uid}
   local saved=pcall(function() rooms:SetAsync(e.room,{ids=ids,control=w.control},120) end)
   if not saved then return end
-  local options=Instance.new("TeleportOptions"); options.ReservedServerId=e.room
+  local options=Instance.new(&quot;TeleportOptions&quot;); options.ReservedServerId=e.room
   options:SetTeleportData({room=e.room})
   waiting[p]=nil
   local teleported=pcall(function() Teleport:TeleportAsync(game.PlaceId,{p},options) end)
-  if not teleported then send(p,"queueError","Teleport failed. Please try again.") end
+  if not teleported then send(p,&quot;queueError&quot;,&quot;Teleport failed. Please try again.&quot;) end
   return
  end end
 end
@@ -564,7 +580,7 @@ local function joined(p)
  task.spawn(loadProfile,p)
  if studio then return end
  local data=p:GetJoinData().TeleportData
- if type(data)~="table" or type(data.room)~="string" then return end
+ if type(data)~=&quot;table&quot; or type(data.room)~=&quot;string&quot; then return end
  local ok,room=pcall(function() return rooms:GetAsync(data.room) end)
  if not ok or not room or not table.find(room.ids,p.UserId) then return end
  local c=findControl(room.control); if not c then return end
@@ -575,53 +591,53 @@ local function joined(p)
  else
   local id=data.room
   task.delay(45,function()
-   if arrivals[id] and p.Parent==Players then arrivals[id]=nil; send(p,"queueError","Opponent did not arrive. Return to the menu.") end
+   if arrivals[id] and p.Parent==Players then arrivals[id]=nil; send(p,&quot;queueError&quot;,&quot;Opponent did not arrive. Return to the menu.&quot;) end
   end)
  end
 end
 Players.PlayerAdded:Connect(joined)
 for _,p in ipairs(Players:GetPlayers()) do task.spawn(joined,p) end
 event.OnServerEvent:Connect(function(p,action,a,z,promo)
- if action=="sync" then
+ if action==&quot;sync&quot; then
   local m=matches[p]
   if m and not m.finished then
    local slot=m.players[1]==p and 1 or 2
-   send(p,"start",slot==1 and 1 or -1,m.base)
-   for _,move in ipairs(m.moveLog) do send(p,"move",move.a,move.z,move.promo) end
+   send(p,&quot;start&quot;,slot==1 and 1 or -1,m.base)
+   for _,move in ipairs(m.moveLog) do send(p,&quot;move&quot;,move.a,move.z,move.promo) end
   end
   return
  end
- if action=="leave" then
+ if action==&quot;leave&quot; then
   removeTicket(p); local m=matches[p]
-  if m then finish(m,m.players[1]==p and 2 or 1,"Forfeit",p) end
+  if m then finish(m,m.players[1]==p and 2 or 1,&quot;Forfeit&quot;,p) end
   return
  end
- if action=="queue" then
+ if action==&quot;queue&quot; then
   if matches[p] or waiting[p] or not findControl(a) then return end
   local w={control=a,token=Http:GenerateGUID(false)}; waiting[p]=w
   task.spawn(updateQueue,p,w); return
  end
- if action=="invite" and type(a)=="number" and not matches[p] then
+ if action==&quot;invite&quot; and type(a)==&quot;number&quot; and not matches[p] then
   local other=Players:GetPlayerByUserId(a)
-  if other and other~=p and not matches[other] then invites[other]={from=p,expires=os.clock()+30}; send(other,"invite",p.DisplayName,p.UserId) end
+  if other and other~=p and not matches[other] then invites[other]={from=p,expires=os.clock()+30}; send(other,&quot;invite&quot;,p.DisplayName,p.UserId) end
   return
  end
- if action=="accept" then
+ if action==&quot;accept&quot; then
   local inv=invites[p]; invites[p]=nil
-  if inv and inv.expires&gt;os.clock() and inv.from.Parent==Players then start(inv.from,p,findControl("5+3"),false) end
+  if inv and inv.expires&gt;os.clock() and inv.from.Parent==Players then start(inv.from,p,findControl(&quot;5+3&quot;),false) end
   return
  end
- if action=="decline" then invites[p]=nil; return end
+ if action==&quot;decline&quot; then invites[p]=nil; return end
  local m=matches[p]; if not m or m.finished then return end
  local slot=m.players[1]==p and 1 or 2
- if action=="resign" then finish(m,3-slot,"Resignation"); return end
- if action=="draw" then
-  if m.drawFrom==3-slot then finish(m,0,"Agreement") else m.drawFrom=slot; send(m.players[3-slot],"drawOffer") end
+ if action==&quot;resign&quot; then finish(m,3-slot,&quot;Resignation&quot;); return end
+ if action==&quot;draw&quot; then
+  if m.drawFrom==3-slot then finish(m,0,&quot;Agreement&quot;) else m.drawFrom=slot; send(m.players[3-slot],&quot;drawOffer&quot;) end
   return
  end
- if action~="move" or (m.side==1 and 1 or 2)~=slot then return end
+ if action~=&quot;move&quot; or (m.side==1 and 1 or 2)~=slot then return end
  local now=os.clock(); local remain=m.clocks[slot]-(now-m.stamp)
- if remain&lt;=0 then finish(m,3-slot,"Time"); return end
+ if remain&lt;=0 then finish(m,3-slot,&quot;Time&quot;); return end
  local chosen
  for _,move in ipairs(engine.legal(m.board,m.side,m.rights,m.ep)) do
   if move.a==a and move.z==z then chosen=move; break end
@@ -638,14 +654,14 @@ event.OnServerEvent:Connect(function(p,action,a,z,promo)
  m.clocks[slot]=remain+m.inc; m.stamp=now; m.drawFrom=nil
  m.half=(math.abs(piece)==1 or capture) and 0 or (m.half or 0)+1
  local key=boardKey(m.board,m.side,m.rights,m.ep); m.positions[key]=(m.positions[key] or 0)+1
- for _,player in ipairs(m.players) do send(player,"move",chosen.a,chosen.z,chosen.promo) end
+ for _,player in ipairs(m.players) do send(player,&quot;move&quot;,chosen.a,chosen.z,chosen.promo) end
  local legal=engine.legal(m.board,m.side,m.rights,m.ep)
- if #legal==0 then finish(m,engine.check(m.board,m.side) and slot or 0,engine.check(m.board,m.side) and "Checkmate" or "Stalemate")
- elseif m.positions[key]&gt;=3 then finish(m,0,"Threefold repetition")
- elseif m.half&gt;=100 then finish(m,0,"Fifty-move rule") end
+ if #legal==0 then finish(m,engine.check(m.board,m.side) and slot or 0,engine.check(m.board,m.side) and &quot;Checkmate&quot; or &quot;Stalemate&quot;)
+ elseif m.positions[key]&gt;=3 then finish(m,0,&quot;Threefold repetition&quot;)
+ elseif m.half&gt;=100 then finish(m,0,&quot;Fifty-move rule&quot;) end
 end)
 Players.PlayerRemoving:Connect(function(p)
- removeTicket(p); local m=matches[p]; if m then finish(m,m.players[1]==p and 2 or 1,"Forfeit",p) end
+ removeTicket(p); local m=matches[p]; if m then finish(m,m.players[1]==p and 2 or 1,&quot;Forfeit&quot;,p) end
  saveProfile(p)
  profiles[p]=nil
 end)
@@ -663,10 +679,10 @@ task.spawn(function()
   for _,m in pairs(matches) do if not seen[m] and not m.finished then
    seen[m]=true; local slot=m.side==1 and 1 or 2
    local remaining=m.clocks[slot]-(os.clock()-m.stamp)
-   if remaining&lt;=0 then finish(m,3-slot,"Time")
+   if remaining&lt;=0 then finish(m,3-slot,&quot;Time&quot;)
    else
     local times={m.clocks[1],m.clocks[2]}; times[slot]=remaining
-    for _,p in ipairs(m.players) do send(p,"clock",math.ceil(times[1]),math.ceil(times[2])) end
+    for _,p in ipairs(m.players) do send(p,&quot;clock&quot;,math.ceil(times[1]),math.ceil(times[2])) end
    end
   end end
  end
