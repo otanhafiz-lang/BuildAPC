@@ -259,6 +259,7 @@ local function saveProfile(p)
  reportSave(p,"Saving")
  local snapshot=deepCopy(profiles[p]); snapshot.loginBonus=nil
  local success=false
+ local sessionOnly=false
  for attempt=1,3 do
   local ok,result=pcall(function()
    return collection:UpdateAsync("u"..p.UserId,function(old)
@@ -267,13 +268,21 @@ local function saveProfile(p)
    end)
   end)
   if ok and type(result)=="table" then success=true; break end
+  -- Studio often has API Services disabled. Keep shop/testing transactions usable
+  -- in that local session instead of rolling every purchase back as a fake error.
+  if game:GetService("RunService"):IsStudio() then
+   sessionOnly=true
+   success=true
+   warn("Vesper profile: DataStore unavailable in Studio; changes are session-only.")
+   break
+  end
   if attempt&lt;3 then
    reportSave(p,"Save failed — retrying")
    task.wait(attempt*2)
   end
  end
  saving[p]=nil
- reportSave(p,success and "Saved" or "Save failed")
+ reportSave(p,sessionOnly and "Studio session only" or (success and "Saved" or "Save failed"))
  return success
 end
 local goals={{key="games",target=1,reward=20},{key="captures",target=3,reward=15},
