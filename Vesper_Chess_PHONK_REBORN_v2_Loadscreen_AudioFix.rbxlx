@@ -1903,6 +1903,43 @@ showRanks=function()
   txt(p,string.format("%02d   %s   ·   %d",n,row.name,row.elo),x,y,395,40,17,white,23)
  end
 end
+local memeOpenings={
+ {name="Дебют Петра I",tag="Имперский гамбит",moves="1. e4 e5  2. Qh5 Nc6  3. Bc4 g6  4. Qf3",note="Пётр I входит в центр доски с царским размахом. Но ранний выход ферзя — риск: соперник может развиваться с темпом."},
+ {name="Дебют Чингисхана",tag="Степной натиск",moves="1. d4 Nf6  2. c4 g6  3. Nc3 Bg7  4. e4 d6",note="Фигуры собираются в кулак, а пешечный центр готовится к наступлению. Мемное имя — за агрессивный стиль."},
+ {name="Дебют Пушкина на дуэль",tag="Честь прежде всего",moves="1. e4 e5  2. Nf3 Nc6  3. Bb5 a6  4. Ba4 Nf6",note="Испанская партия: белые вызывают соперника на интеллектуальную дуэль. Побеждает точность, а не громкие слова."},
+ {name="Берлинская стена",tag="Оборона без паники",moves="1. e4 e5  2. Nf3 Nc6  3. Bb5 Nf6  4. O-O Nxe4",note="Берлинский вариант Испанской партии. Чёрные отвечают на давление контригрой и готовы к упрощениям."},
+ {name="Дебют Суворова",tag="Быстро и решительно",moves="1. e4 c5  2. Nf3 d6  3. d4 cxd4  4. Nxd4 Nf6",note="Сицилианская защита: чёрные не копируют белых, а сразу борются за инициативу на другом фланге."},
+ {name="Дебют Наполеона",tag="Ферзь на авансцене",moves="1. e4 e5  2. Qf3 Nc6  3. Bc4 Nf6",note="Так называемая атака Наполеона. Выглядит грозно, но ранний выход ферзя позволяет сопернику развиваться с темпом."},
+ {name="Дебют двух королей",tag="Королевская битва",moves="1. e4 e5  2. Nf3 Nc6  3. Bc4 Bc5  4. c3 Nf6",note="Итальянская партия: оба короля пока в безопасности, а фигуры готовятся к борьбе за центр."},
+ {name="Турнирный переполох",tag="Классика турниров",moves="1. d4 d5  2. c4 e6  3. Nc3 Nf6  4. Bg5 Be7",note="Ферзевый гамбит. Надёжная классика, где важны развитие, центр и точный расчёт."},
+ {name="Странный дебют",tag="Нестандартный план",moves="1. b3 d5  2. Bb2 Nf6  3. e3 e6  4. f4",note="Дебют Ларсена с необычным продолжением. Сначала развиваем дальнобойного слона, затем строим пешечную крепость."}
+}
+local studiedMemeOpenings={}
+local function showMemeOpeningDetail(index)
+ local o=memeOpenings[index]; if not o then return end
+ local p=popup(o.name,o.tag)
+ txt(p,"ПЛАН И ИДЕЯ",30,112,800,30,17,cyan,23,Enum.Font.GothamBlack)
+ txt(p,o.note,30,145,820,86,18,white,23,Enum.Font.GothamMedium)
+ txt(p,"ЛИНИЯ ДЕБЮТА",30,250,800,30,17,cyan,23,Enum.Font.GothamBlack)
+ local lineBox=box(p,UDim2.fromOffset(820,92),UDim2.fromOffset(30,285),C(22,20,43),22); corner(lineBox,14); stroke(lineBox,edge,.35)
+ local moves=txt(lineBox,o.moves,18,10,784,72,20,lime,23,Enum.Font.GothamBold); moves.TextYAlignment=Enum.TextYAlignment.Center
+ button(p,studiedMemeOpenings[index] and "✓  STUDIED" or "MARK AS STUDIED",30,410,240,52,function()
+  studiedMemeOpenings[index]=true
+  showMemeOpeningDetail(index)
+ end,studiedMemeOpenings[index] and C(49,92,55) or C(69,52,111),23)
+ txt(p,"Учебная карточка: изучение отмечается в этой игровой сессии.",30,485,820,35,14,muted,23)
+end
+local function showMemeOpenings()
+ local p=popup("MEME OPENING BOOK","9 мемных и необычных дебютов · выбери карточку для изучения")
+ for n,o in ipairs(memeOpenings) do
+  local x=30+((n-1)%2)*420; local y=112+math.floor((n-1)/2)*94
+  card(p,o.name,(studiedMemeOpenings[n] and "✓ Изучено · " or "")..o.tag,x,y,400,80,C(49+(n*7)%38,42+(n*5)%30,88+(n*9)%65),function()
+   showMemeOpeningDetail(n)
+  end)
+ end
+ txt(p,"Открой карточку, чтобы посмотреть идею и последовательность ходов.",30,550,820,30,14,muted,23)
+end
+
 showDaily=function()
  local p=popup("DAILY REWARDS","Daily login gives 25 coins. Goals reset at midnight UTC.")
  local data=profile.daily
@@ -1919,7 +1956,7 @@ end
 local rail=box(stage,UDim2.fromOffset(166,710),UDim2.fromOffset(8,5),ink,3); rail.BackgroundTransparency=1
 txt(rail,"VESPER",8,6,155,43,30,lime,4,Enum.Font.GothamBlack)
 txt(rail,"CHESS",8,42,155,34,25,white,4,Enum.Font.GothamBlack)
-local nav={{"Music",musicMenu},{"Inventory",showInventory},{"Shop",showShop},{"Ranks",showRanks},{"Tutorial",showGuide},{"Settings",settingsMenu}}
+local nav={{"Opening Book",showMemeOpenings},{"Music",musicMenu},{"Inventory",showInventory},{"Shop",showShop},{"Ranks",showRanks},{"Tutorial",showGuide},{"Settings",settingsMenu}}
 for n,item in ipairs(nav) do button(rail,item[1],4,100+(n-1)*60,154,49,item[2],n==1 and C(72,42,112) or panel,4) end
 -- Position evaluation is independent of the cinematic score.
 local evalTrack=box(stage,UDim2.fromOffset(10,576),UDim2.fromOffset(174,70),C(42,38,61),9)
@@ -2001,7 +2038,7 @@ card(homePanel,"Challenge","Play with a friend",0,232,310,105,C(96,53,144),funct
 end,2)
 card(homePanel,"Play a bot","Eight target ratings",0,349,310,105,C(47,72,137),showModes,6)
 card(homePanel,"Daily challenges","View today's goals",0,466,310,98,C(71,53,101),showDaily,3)
-button(homePanel,"Training room",0,580,310,54,showGuide,panel,4)
+button(homePanel,"MEME OPENING BOOK",0,580,310,54,showMemeOpenings,C(78,52,119),4)
 local hud=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); hud.BackgroundTransparency=1
 txt(hud,"MATCH",8,5,300,45,28,lime,4,Enum.Font.GothamBlack)
 local turn=txt(hud,"",8,53,300,42,19,white,4)
