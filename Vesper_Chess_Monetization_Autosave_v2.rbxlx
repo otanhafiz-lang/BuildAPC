@@ -457,7 +457,7 @@ local function start(a,b,c,rated)
  local board=engine.start(); local rights=engine.rights()
  local m={players={a,b},board=board,side=1,rights=rights,base=c.base,moveLog={},clocks={c.base,c.base},
   inc=c.inc,stamp=os.clock(),rated=rated,stats={{captures=0,checks=0},{captures=0,checks=0}},
-  positions={},plies=0}
+  positions={},plies=0,abilityUsed={false,false}}
  m.positions[boardKey(board,1,rights,nil)]=1
  matches[a]=m; matches[b]=m; waiting[a]=nil; waiting[b]=nil; localQueue[a]=nil; localQueue[b]=nil
  send(a,"start",1,c.base,loadProfile(a).elo); send(b,"start",-1,c.base,loadProfile(b).elo)
@@ -545,7 +545,10 @@ event.OnServerEvent:Connect(function(p,action,a,z,promo)
   if m and not m.finished then
    local slot=m.players[1]==p and 1 or 2
    send(p,"start",slot==1 and 1 or -1,m.base)
-   for _,move in ipairs(m.moveLog) do send(p,"move",move.a,move.z,move.promo) end
+   for _,move in ipairs(m.moveLog) do
+    if move.ability then send(p,"ability",move.a,move.z,move.slot)
+    else send(p,"move",move.a,move.z,move.promo) end
+   end
   end
   return
  end
@@ -572,6 +575,28 @@ event.OnServerEvent:Connect(function(p,action,a,z,promo)
  if action=="decline" then invites[p]=nil; return end
  local m=matches[p]; if not m or m.finished then return end
  local slot=m.players[1]==p and 1 or 2
+ if action=="ability" then
+  if (m.side==1 and slot~=1) or (m.side==-1 and slot~=2) or m.abilityUsed[slot] then return end
+  local profile=loadProfile(p)
+  if type(profile.activeOpening)~="number" or profile.activeOpening&lt;1 or profile.activeOpening&gt;9 then return end
+  if type(a)~="number" or type(z)~="number" or a&lt;1 or a&gt;64 or z&lt;1 or z&gt;64 or a==z then return end
+  local piece=m.board[a]
+  if piece==0 or (piece&gt;0 and m.side~=1) or (piece&lt;0 and m.side~=-1) or math.abs(piece)==6 or m.board[z]~=0 then return end
+  if math.abs(piece)==1 and (z&lt;=8 or z&gt;=57) then return end
+  local special={a=a,z=z}
+  local moved=engine.apply(m.board,special)
+  if engine.check(moved,m.side) then return end
+  local now=os.clock(); local remain=m.clocks[slot]-(now-m.stamp)
+  if remain&lt;=0 then finish(m,3-slot,"Time"); return end
+  m.board=moved; m.rights=engine.nextRights(m.rights,special,piece); m.ep=nil
+  m.side=-m.side; m.plies+=1; m.abilityUsed[slot]=true
+  m.moveLog[#m.moveLog+1]={a=a,z=z,promo=5,ability=true,slot=slot}
+  if engine.check(m.board,m.side) then m.stats[slot].checks+=1 end
+  m.clocks[slot]=remain+m.inc; m.stamp=now; m.drawFrom=nil
+  for _,target in ipairs(m.players) do send(target,"ability",a,z,slot) end
+  local key=boardKey(m.board,m.side,m.rights,m.ep); m.positions[key]=(m.positions[key] or 0)+1
+  return
+ end
  if action=="resign" then finish(m,3-slot,"Resignation"); return end
  if action=="draw" then
   if m.drawFrom==3-slot then finish(m,0,"Agreement") else m.drawFrom=slot; send(m.players[3-slot],"drawOffer") end
@@ -1285,6 +1310,7 @@ local function reset(kind)
  if remote and (searching or mode=="online") then remote:FireServer("leave") end
  searching=false; closeModal(); mode=kind or "home"; b=start(); side=1; rights=newRights(); ep=nil
  selected=nil; last=nil; history={}; flip=false; busy=false; gameFinished=false; clocks={240,240}
+ abilityArmed=false; abilitySource=nil; abilityUsed=false
  render()
 end
 local function clock(t) return string.format("%d:%02d",math.floor(math.max(0,t)/60),math.floor(math.max(0,t)%60)) end
@@ -1353,6 +1379,27 @@ local function afterMove()
   end)
  end
 end
+performAbility=function(a,z)
+ if abilityUsed or not profile.activeOpening or profile.activeOpening&lt;1 or a==z then return false end
+ if mode=="bot" and side==-1 then return false end
+ local piece=b[a]
+ if piece==0 or sign(piece)~=side or math.abs(piece)==6 or b[z]~=0 then return false end
+ if math.abs(piece)==1 and (z&lt;=8 or z&gt;=57) then return false end
+ local special={a=a,z=z}
+ local moved=apply(b,special)
+ if check(moved,side) then return false end
+ if mode=="online" then
+  if remote then remote:FireServer("ability",a,z) end
+  return true
+ end
+ table.insert(history,{b=copy(b),side=side,rights=rights,ep=ep,move=special,ability=true})
+ local before=b
+ b=moved; rights=nextRights(rights,special,piece); ep=nil; last=special; selected=nil
+ side=-side; abilityUsed=true
+ cinemaMove(before,special,piece,b,side,rights,ep)
+ render(); animateMove(special,piece,false); afterMove()
+ return true
+end
 local function commit(m)
  if mode=="online" then playMove(m); return end
  playMove(m); afterMove()
@@ -1388,6 +1435,7 @@ UIS.InputBegan:Connect(function(input)
  if modal or busy or gameFinished or searching or (mode=="online" and side~=onlineColor) then return end
  local p=Vector2.new(input.Position.X,input.Position.Y); local i=squareAt(p); if not i then return end
  held=input; origin=p; old=selected
+ if abilityArmed then return end
  if sign(b[i])==side then selected=i; render() end
 end)
 UIS.InputChanged:Connect(function(input)
@@ -1403,6 +1451,16 @@ UIS.InputEnded:Connect(function(input)
  local p=Vector2.new(input.Position.X,input.Position.Y); local dest=squareAt(p); local src=selected; local prev=old
  local dragged=origin and (p-origin).Magnitude&gt;=8; clearDrag()
  if modal or busy or not dest then return end
+ if abilityArmed then
+  if not abilitySource then
+   if sign(b[dest])==side and math.abs(b[dest])~=6 then abilitySource=dest; selected=dest; render() end
+  else
+   local from=abilitySource; abilityArmed=false; abilitySource=nil
+   if performAbility then performAbility(from,dest) end
+   render()
+  end
+  return
+ end
  if dragged and src and src~=dest then if not selectMove(src,dest) then render() end; return end
  if prev and prev~=dest and selectMove(prev,dest) then return end
  selected=sign(b[dest])==side and dest or nil; render()
@@ -1816,19 +1874,28 @@ card(homePanel,"Daily challenges","View today's goals",0,466,310,98,C(71,53,101)
 button(homePanel,"Training room",0,580,310,54,showGuide,panel,4)
 button(homePanel,"OPENING CODEX  /  9 CHESSTIM MEMES",0,640,310,48,showCodex,C(66,51,105),4)
 local hud=box(right,UDim2.fromScale(1,1),UDim2.new(),ink,3); hud.BackgroundTransparency=1
+local abilityArmed=false
+local abilitySource=nil
+local abilityUsed=false
+local performAbility
 txt(hud,"MATCH",8,5,300,45,28,lime,4,Enum.Font.GothamBlack)
 local turn=txt(hud,"",8,53,300,42,19,white,4)
 local clockText=txt(hud,"",8,99,300,45,23,cyan,4)
 local moves=txt(hud,"",8,160,295,350,16,muted,4,Enum.Font.GothamMedium); moves.TextYAlignment=Enum.TextYAlignment.Top
 button(hud,"OPENING GUIDE",0,480,310,42,showOpeningGuide,C(66,51,105),4)
-  button(hud,"New game",0,535,145,48,function()
+local abilityButton=button(hud,"MEME ABILITY",0,526,310,42,function()
+ if abilityUsed or not profile.activeOpening or profile.activeOpening&lt;1 then return end
+ abilityArmed=true; abilitySource=nil; selected=nil
+ closeModal(); updateHUD()
+end,C(91,58,125),4)
+button(hud,"New game",0,575,145,48,function()
  local p=popup("NEW GAME","Leave the current game and return to the main menu?")
  button(p,"Return to menu",30,125,250,55,function() reset("home") end,C(75,101,46),23)
  button(p,"Continue game",300,125,250,55,closeModal,panel,23)
 end,panel,4)
-button(hud,"Flip board",160,535,150,48,function() flip=not flip; render() end,panel,4)
-button(hud,"Draw",0,592,145,44,function() if mode=="online" then remote:FireServer("draw") end end,panel,4)
-button(hud,"Resign",160,592,150,44,function()
+button(hud,"Flip board",160,575,150,48,function() flip=not flip; render() end,panel,4)
+button(hud,"Draw",0,630,145,44,function() if mode=="online" then remote:FireServer("draw") end end,panel,4)
+button(hud,"Resign",160,630,150,44,function()
  if mode=="online" then
   local p=popup("RESIGN","Resign this ranked game?")
   button(p,"Resign",30,130,220,55,function() closeModal(); remote:FireServer("resign") end,C(125,48,75),23)
@@ -1838,6 +1905,9 @@ end,panel,4)
 updateHUD=function()
  local home=mode=="home" or searching
  homePanel.Visible=home; hud.Visible=not home
+ abilityButton.Visible=not home and profile.activeOpening~=nil and profile.activeOpening&gt;0
+ abilityButton.Text=abilityUsed and "MEME ABILITY · USED" or "MEME ABILITY · WARP ONE PIECE"
+ abilityButton.BackgroundColor3=abilityUsed and C(65,61,72) or C(91,58,125)
  rating.Text="RATING\n"..tostring(profile.elo or 1200).." ELO"
  turn.Text=(side==1 and "White" or "Black").." to move"..(check(b,side) and "  •  Check" or "")
  clockText.Text=mode=="online" and (clock(clocks[1]).."  /  "..clock(clocks[2])) or (mode=="bot" and ("Bot  /  "..botRatings[level].." Elo") or "Local match")
@@ -1857,7 +1927,7 @@ local function onRemote(kind,a,z,promo)
   button(p,"Decline",280,125,230,58,function() closeModal(); remote:FireServer("decline") end,panel,23)
  elseif kind=="start" then
   closeModal(); searching=false; mode="online"; onlineColor=a; flip=a==-1; side=1; b=start(); rights=newRights(); ep=nil
-  cinemaReset(); selected=nil; last=nil; history={}; gameFinished=false; clocks={z,z}; render()
+  cinemaReset(); selected=nil; last=nil; history={}; gameFinished=false; clocks={z,z}; abilityArmed=false; abilitySource=nil; abilityUsed=false; render()
  elseif kind=="move" and mode=="online" then
   for _,m in ipairs(legal(b,side,rights,ep)) do if m.a==a and m.z==z then
    m.promo=promo; local before=b; local p=b[a]; local capture=b[z]~=0 or m.ep
@@ -1866,6 +1936,16 @@ local function onRemote(kind,a,z,promo)
    cinemaMove(before,m,p,b,side,rights,ep)
    render(); animateMove(m,p,capture); break
   end end
+ elseif kind=="ability" and mode=="online" then
+  local move={a=a,z=z}
+  local piece=b[a]
+  if piece~=0 and b[z]==0 and sign(piece)==side and math.abs(piece)~=6 then
+   local before=b; b=apply(b,move); rights=nextRights(rights,move,piece); ep=nil
+   side=-side; last=move; selected=nil
+   if (onlineColor==1 and promo==1) or (onlineColor==-1 and promo==2) then abilityUsed=true end
+   cinemaMove(before,move,piece,b,side,rights,ep)
+   render(); animateMove(move,piece,false)
+  end
  elseif kind=="queueError" then
   reset("home"); local p=popup("MATCHMAKING",tostring(a)); button(p,"Close",30,130,200,50,closeModal,panel,23)
  elseif kind=="drawOffer" then
