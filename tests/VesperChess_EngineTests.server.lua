@@ -101,5 +101,17 @@ test("stalemate position has no legal moves and is not check", function()
 	assert(#engine.legal(b, -1, rights(), nil) == 0, "stalemated king must have no legal moves")
 end)
 
+test("all four promotion choices are applied correctly", function()
+	local expected = {[2] = 2, [3] = 3, [4] = 4, [5] = 5}
+	for choice, pieceCode in pairs(expected) do
+		local b = board({[5] = 6, [61] = -6, [49] = 1})
+		local move = hasMove(engine.legal(b, 1, rights(), nil), 49, 57)
+		assert(move, "promotion move missing for choice " .. choice)
+		move.promo = choice
+		local nextBoard = engine.apply(b, move)
+		assert(nextBoard[57] == pieceCode, "wrong promoted piece for choice " .. choice)
+	end
+end)
+
 print(string.format("Vesper Chess engine tests: %d passed, %d failed", passed, failed))
 assert(failed == 0, "Vesper Chess engine regression tests failed")
