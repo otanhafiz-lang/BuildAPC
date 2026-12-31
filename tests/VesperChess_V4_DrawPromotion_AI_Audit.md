@@ -44,7 +44,11 @@ Run each case in Studio for every difficulty:
 
 ## Important security note
 
-The server's `finishBot` handler replays a client-submitted legal move list and awards completion if the final position has no legal moves. It does not prove that the server-generated bot actually played the opposing side. This remains a trust-boundary weakness and should be fixed by moving bot match progression and result validation to the server before relying on bot-match rewards.
+The server's `finishBot` handler previously replayed a client-submitted legal move list and awarded completion if the final position had no legal moves. It did not prove that the server-generated bot actually played the opposing side. This was a trust-boundary weakness.
+
+**Mitigation now committed:** the handler no longer grants bot progress or calls `recordGame` from client-submitted history. It returns `BOT_RESULT_UNVERIFIED` until bot turns and match completion are server-authoritative. This closes the forged-history reward path, but bot-match daily progress/rewards are temporarily withheld. The actual offline chess game and local checkmate/stalemate display remain client-side and unchanged.
+
+**Proper follow-up:** implement server-owned bot match state and server-generated bot turns, then restore rewards only after the server validates the complete match.
 
 ## What is not claimed
 
