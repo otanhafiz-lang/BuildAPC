@@ -30,25 +30,23 @@ The local result handler currently ends games on checkmate or stalemate. It does
 
 ## AI audit and manual acceptance tests
 
-The bot AI is implemented in the VesperChess LocalScript, not exposed as a callable function from the ChessRules module. The eight levels use search depths 1, 1, 2, 2, 3, 3, 3, and 4 with alpha-beta pruning.
+The eight target ratings are now passed into the shared `ChessRules.choose` engine. The server owns each bot match's board, side to move, castling rights, en-passant target, half-move counter and repetition map. The server validates every human move, generates the bot reply itself, and sends both authoritative moves to the client.
 
-Run each case in Studio for every difficulty:
-1. **Free queen:** when the bot can capture an undefended queen, it should normally take it.
-2. **Avoid hanging queen:** the bot should not leave its queen en prise without a compensating tactic.
-3. **Mate in one:** when available, the bot should choose a checkmating move.
-4. **Escape mate:** when in check, the bot must choose a legal evasion if one exists.
-5. **Promotion:** if a pawn reaches the last rank, the bot should promote; current engine application defaults to a queen.
-6. **Castling:** the bot may castle only when legal and should not castle through check.
-7. **En passant:** the bot should recognize a legal en-passant capture when tactically useful.
-8. **Responsiveness:** levels 7–8 should not freeze the UI for an unreasonable time.
+Bot games now use the server's legal-move, checkmate/stalemate, threefold-repetition and fifty-move checks. Bot completion rewards are issued by the server only; the client no longer submits a move history to claim a result. The daily bot counter is capped at three rewarded completions.
+
+Manual Studio acceptance tests:
+1. Start a bot game at each of the eight target ratings; verify the selected level is retained.
+2. Send an illegal move or a move out of turn from a test client; the server must ignore it.
+3. Play a legal human move; verify the server responds with one legal bot move and both clients' boards remain synchronized.
+4. Verify all four promotion choices for the human; bot promotion defaults to queen.
+5. Verify checkmate and stalemate end the match once and award no more than one completion.
+6. Verify threefold repetition and the fifty-move rule end the bot match as draws.
+7. Resign, agree to a draw, leave the game, and reset; verify match state is cleaned up and no duplicate rewards are issued.
+8. Test levels 7–8 for server responsiveness under a normal Roblox server load.
 
 ## Important security note
 
-The server's `finishBot` handler previously replayed a client-submitted legal move list and awarded completion if the final position had no legal moves. It did not prove that the server-generated bot actually played the opposing side. This was a trust-boundary weakness.
-
-**Mitigation now committed in the active `Matches` server script:** the handler no longer grants bot progress or calls `recordGame` from client-submitted history. An earlier matching edit landed in the disabled legacy `Bootstrap` script; commit `72f4f20` applies the mitigation to the enabled `Matches` script. It returns `BOT_RESULT_UNVERIFIED` until bot turns and match completion are server-authoritative. This closes the forged-history reward path, but bot-match daily progress/rewards are temporarily withheld. The actual offline chess game and local checkmate/stalemate display remain client-side and unchanged.
-
-**Proper follow-up:** implement server-owned bot match state and server-generated bot turns, then restore rewards only after the server validates the complete match.
+The previous client-submitted `finishBot` history path was unsafe because legal replay could not prove that the bot had actually played the opposing turns. The old reward handler was disabled in active `Matches` in commit `72f4f20`. The new server-owned bot lifecycle replaces that temporary mitigation. A client cannot grant itself bot rewards by submitting an invented move list.
 
 ## What is not claimed
 
