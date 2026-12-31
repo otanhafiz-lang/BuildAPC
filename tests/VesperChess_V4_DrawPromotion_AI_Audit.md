@@ -46,7 +46,7 @@ Run each case in Studio for every difficulty:
 
 The server's `finishBot` handler previously replayed a client-submitted legal move list and awarded completion if the final position had no legal moves. It did not prove that the server-generated bot actually played the opposing side. This was a trust-boundary weakness.
 
-**Mitigation now committed:** the handler no longer grants bot progress or calls `recordGame` from client-submitted history. It returns `BOT_RESULT_UNVERIFIED` until bot turns and match completion are server-authoritative. This closes the forged-history reward path, but bot-match daily progress/rewards are temporarily withheld. The actual offline chess game and local checkmate/stalemate display remain client-side and unchanged.
+**Mitigation now committed in the active `Matches` server script:** the handler no longer grants bot progress or calls `recordGame` from client-submitted history. An earlier matching edit landed in the disabled legacy `Bootstrap` script; commit `72f4f20` applies the mitigation to the enabled `Matches` script. It returns `BOT_RESULT_UNVERIFIED` until bot turns and match completion are server-authoritative. This closes the forged-history reward path, but bot-match daily progress/rewards are temporarily withheld. The actual offline chess game and local checkmate/stalemate display remain client-side and unchanged.
 
 **Proper follow-up:** implement server-owned bot match state and server-generated bot turns, then restore rewards only after the server validates the complete match.
 
