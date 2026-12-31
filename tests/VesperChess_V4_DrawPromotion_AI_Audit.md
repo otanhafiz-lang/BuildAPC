@@ -26,7 +26,7 @@ The initial position is counted once, and a position is declared a threefold dra
 Known gap: insufficient-material draws are not implemented. Also, the en-passant field is included even when no legal en-passant capture exists; this can make repetition detection stricter than the formal chess position-equivalence rule in rare positions.
 
 ### Offline games
-The local result handler currently ends games on checkmate or stalemate. It does not track threefold repetition or the fifty-move rule. The offline Draw button is an agreement flow, not automatic draw adjudication.
+The separate **Local** two-player mode still ends on checkmate or stalemate and does not track threefold repetition or the fifty-move rule. Its Draw button is an agreement flow. **Bot** mode is no longer client-authoritative: it uses the server-owned state and draw checks described below.
 
 ## AI audit and manual acceptance tests
 
